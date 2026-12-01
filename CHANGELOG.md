@@ -6,10 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-02
+
 ### Added
 - "Sign in with Google" for Gmail mailboxes, using your own OAuth client (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_URL`), with **Reconnect with Google** when a sign-in expires. App passwords still work.
 - Privacy Policy (`/privacy`) and Terms of Service (`/terms`), linked in the footer and readable without unlocking.
 - `auth` (`password` or `google`) on mailboxes returned by the API.
+
+### Security
+- Next.js 16.4.6, which fixes a critical remote code execution in image optimization and other advisories. Updating is recommended.
+- The limit on wrong admin passwords can no longer be bypassed with forged `X-Forwarded-For` or `X-Real-IP` headers.
 
 ## [1.3.0] - 2026-10-04
 

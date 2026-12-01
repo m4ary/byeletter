@@ -138,7 +138,7 @@ Your mailboxes and scan results live in the `byeletter-data` volume (`/app/data`
 - **Your data stays with you.** Byeletter only talks to your mail servers and, when you unsubscribe, to the sender's unsubscribe link or address. There's no telemetry, account or cloud service.
 - **Mailbox passwords** are checked with a real login, then stored in the local database encrypted with AES-256-GCM. They're never sent back to the browser.
 - **Google sign-in** stores only a refresh token, encrypted the same way. Access tokens stay in memory, and Byeletter talks to Google only to sign in and renew them.
-- **The whole app**, except the privacy policy and terms, is behind `ADMIN_PASSWORD` (and the API behind `API_KEY`, if you set one), with an encrypted, `httpOnly`, `SameSite=Strict` session cookie that expires after 8 hours. Wrong guesses are limited to 10 per IP every 15 minutes.
+- **The whole app**, except the privacy policy and terms, is behind `ADMIN_PASSWORD` (and the API behind `API_KEY`, if you set one), with an encrypted, `httpOnly`, `SameSite=Strict` session cookie that expires after 8 hours. Wrong guesses are limited to 10 every 15 minutes across all unknown browsers together. A browser that has unlocked before has its own limit, so other people's guesses can't lock you out of it.
 - **Unsubscribe links come from untrusted emails**, so one-click requests refuse private and local network addresses and don't follow redirects. Links are always read from the saved scan, never from the browser.
 - Once unlocked, the app can connect to any mail server you enter. Use a strong `ADMIN_PASSWORD`, and put the app behind HTTPS if you expose it to the internet.
 

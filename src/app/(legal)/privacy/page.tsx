@@ -45,8 +45,8 @@ export default function PrivacyPage() {
           </li>
         </ul>
         <p>
-          Wrong password attempts are counted by IP address, in memory only, to block guessing. The operator&rsquo;s
-          server or reverse proxy may keep its own logs.
+          Wrong password attempts are counted in memory, without IP addresses, to block guessing. The operator&rsquo;s server
+          or reverse proxy may keep its own logs.
         </p>
       </Section>
 
@@ -94,10 +94,14 @@ export default function PrivacyPage() {
       </Section>
 
       <Section title="Cookies">
-        <p>Byeletter sets only the cookies it needs to work. Both are encrypted and can&rsquo;t be read by scripts:</p>
+        <p>Byeletter sets only the cookies it needs to work. They are encrypted and can&rsquo;t be read by scripts:</p>
         <ul>
           <li>
             <code>byeletter_session</code> keeps the app unlocked for up to 8 hours.
+          </li>
+          <li>
+            <code>byeletter_device</code> remembers for up to 180 days that this browser has unlocked the app, so that other
+            people&rsquo;s wrong guesses don&rsquo;t lock you out. It holds a random ID and doesn&rsquo;t unlock anything.
           </li>
           <li>
             <code>byeletter_google</code> completes a Google sign-in and lasts up to 10 minutes.

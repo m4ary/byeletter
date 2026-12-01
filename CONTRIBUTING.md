@@ -58,6 +58,7 @@ src/lib/google-flow.ts   Cookie that carries a Google sign-in from start to call
 src/lib/unsubscribe.ts   One-click POST, mailto via SMTP (nodemailer), manual fallback
 src/lib/safe-fetch.ts    HTTP POST that refuses private and local addresses
 src/lib/session.ts       Encrypted cookie session and admin password check
+src/lib/unlock-limit.ts  Limit on wrong admin passwords
 src/proxy.ts             Locks every route behind the admin password
 src/app/unlock           Admin login page
 src/app/(app)            Dashboard, Mailboxes and Add mailbox pages
