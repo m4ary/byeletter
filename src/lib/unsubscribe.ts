@@ -1,5 +1,6 @@
 import "server-only";
 import nodemailer from "nodemailer";
+import { accessTokenFor, forgetAccessToken, GoogleAuthError } from "./google-oauth";
 import { safePost } from "./safe-fetch";
 import type { MailAccount, UnsubscribeMethods, UnsubscribeOutcome } from "./types";
 
@@ -38,20 +39,31 @@ async function sendMailto(account: MailAccount, mailto: string): Promise<Unsubsc
   const target = parseMailto(mailto);
   if (!target) throw new Error("Invalid mailto address");
 
+  const access = await accessTokenFor(account);
   const transport = nodemailer.createTransport({
     host: account.smtp.host,
     port: account.smtp.port,
     secure: account.smtp.secure,
-    auth: { user: account.username, pass: account.password },
+    auth: access
+      ? { type: "OAuth2", user: account.username, accessToken: access.token }
+      : { user: account.username, pass: account.password },
     connectionTimeout: 20_000,
     tls: account.allowSelfSigned ? { rejectUnauthorized: false } : undefined,
   });
-  await transport.sendMail({
-    from: account.email,
-    to: target.to,
-    subject: target.subject.slice(0, 200),
-    text: target.body.slice(0, 1000),
-  });
+  try {
+    await transport.sendMail({
+      from: account.email,
+      to: target.to,
+      subject: target.subject.slice(0, 200),
+      text: target.body.slice(0, 1000),
+    });
+  } catch (err) {
+    if (!access || (err as { code?: string }).code !== "EAUTH") throw err;
+    forgetAccessToken(account);
+    // A cached token can be revoked before it expires; try once more with a new one.
+    if (access.fromCache) return sendMailto(account, mailto);
+    throw new GoogleAuthError("Gmail refused the Google sign-in. Reconnect this mailbox with Google.");
+  }
   return { status: "done", method: "mailto", detail: `Unsubscribe email sent to ${target.to}.` };
 }
 

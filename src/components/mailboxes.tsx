@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { getProvider } from "@/lib/providers";
 import type { AccountSummary, Overview } from "@/lib/types";
+import { startGoogleSignIn } from "./google-sign-in";
 import ScanControls from "./scan-controls";
 import ScanStatus from "./scan-status";
-import { Alert, card, PageHeader, primaryButton, timeAgo } from "./ui";
+import { Alert, card, PageHeader, primaryButton, secondaryButton, timeAgo } from "./ui";
 import { useOverview } from "./use-overview";
 
 function MailboxCard({
@@ -24,6 +25,7 @@ function MailboxCard({
 }) {
   const [renaming, setRenaming] = useState(false);
   const [label, setLabel] = useState(account.label);
+  const [reconnectError, setReconnectError] = useState<string | null>(null);
   const provider = getProvider(account.providerId)?.name ?? "Custom server";
 
   async function saveLabel() {
@@ -66,6 +68,7 @@ function MailboxCard({
           <p className="mt-1 text-xs text-neutral-400">
             {provider} · {account.protocol.toUpperCase()}
             {account.hasSmtp ? " · SMTP" : ""}
+            {account.auth === "google" ? " · Google sign-in" : ""}
           </p>
         </div>
         <button onClick={remove} className="text-xs text-neutral-400 hover:text-red-600" aria-label={`Remove ${account.email}`}>
@@ -100,6 +103,18 @@ function MailboxCard({
       ) : (
         account.lastError && <p className="text-xs text-red-600 dark:text-red-400">Last scan failed: {account.lastError}</p>
       )}
+
+      {!busy && account.auth === "google" && account.lastError && (
+        <button
+          onClick={() =>
+            startGoogleSignIn({ accountId: account.id }).catch((err: Error) => setReconnectError(err.message))
+          }
+          className={secondaryButton}
+        >
+          Reconnect with Google
+        </button>
+      )}
+      {reconnectError && <p className="text-xs text-red-600 dark:text-red-400">{reconnectError}</p>}
 
       <div className="mt-auto">
         <ScanControls

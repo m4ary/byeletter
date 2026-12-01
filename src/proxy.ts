@@ -9,7 +9,8 @@ import {
 } from "@/lib/auth-config";
 
 /**
- * Everything except the unlock page/API and static assets requires the admin password.
+ * Everything except the unlock page/API, the Google sign-in callback (which checks its own cookie,
+ * see lib/google-flow.ts), the privacy policy and terms, and static assets requires the admin password.
  * API routes also accept `Authorization: Bearer <API_KEY>`.
  */
 export async function proxy(request: NextRequest) {
@@ -41,5 +42,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!unlock|api/unlock|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!unlock|api/unlock|api/oauth/google/callback$|privacy$|terms$|_next/static|_next/image|favicon.ico).*)"],
 };

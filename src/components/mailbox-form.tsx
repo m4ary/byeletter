@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { startGoogleSignIn } from "./google-sign-in";
+import { secondaryButton } from "./ui";
 import type { Provider } from "@/lib/providers";
 import type { Protocol, ServerConfig } from "@/lib/types";
 
@@ -60,7 +62,7 @@ const DEFAULT_PORTS: Record<Protocol, ServerConfig> = {
   pop3: { host: "", port: 995, secure: true },
 };
 
-export default function MailboxForm({ providers }: { providers: Provider[] }) {
+export default function MailboxForm({ providers, googleSignIn }: { providers: Provider[]; googleSignIn: boolean }) {
   const router = useRouter();
   const [label, setLabel] = useState("");
   const [email, setEmail] = useState("");
@@ -127,6 +129,17 @@ export default function MailboxForm({ providers }: { providers: Provider[] }) {
       if (!res.ok) throw new Error(data.error ?? "Could not add mailbox");
       router.push("/mailboxes");
       router.refresh();
+    } catch (err) {
+      setError((err as Error).message);
+      setLoading(false);
+    }
+  }
+
+  async function onGoogleSignIn() {
+    setLoading(true);
+    setError(null);
+    try {
+      await startGoogleSignIn({ label: label || undefined, email: email || undefined });
     } catch (err) {
       setError((err as Error).message);
       setLoading(false);
@@ -212,6 +225,20 @@ export default function MailboxForm({ providers }: { providers: Provider[] }) {
           </div>
         </div>
       </div>
+
+      {googleSignIn && provider.id === "gmail" && (
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={onGoogleSignIn}
+            disabled={loading}
+            className={`${secondaryButton} w-full py-2 font-medium`}
+          >
+            Sign in with Google
+          </button>
+          <p className="text-center text-xs text-neutral-500">Uses IMAP. Or add it with an app password:</p>
+        </div>
+      )}
 
       {provider.note && (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">

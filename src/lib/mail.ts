@@ -1,18 +1,21 @@
 import "server-only";
 import { ImapFlow, type ListResponse } from "imapflow";
 import Pop3Command from "node-pop3";
+import { accessTokenFor, forgetAccessToken, GoogleAuthError } from "./google-oauth";
 import { groupNewsletters, parseHeaderBlock, WANTED_HEADERS, type ParsedMessage } from "./newsletters";
 import type { MailAccount, Newsletter, ScanScope } from "./types";
 
 const TIMEOUT_MS = 30_000;
 export const MAX_PER_FOLDER = 5000;
 
-function imapClient(account: MailAccount) {
+function imapClient(account: MailAccount, accessToken?: string) {
   return new ImapFlow({
     host: account.incoming.host,
     port: account.incoming.port,
     secure: account.incoming.secure,
-    auth: { user: account.username, pass: account.password },
+    auth: accessToken
+      ? { user: account.username, accessToken }
+      : { user: account.username, pass: account.password },
     logger: false,
     connectionTimeout: TIMEOUT_MS,
     greetingTimeout: TIMEOUT_MS,
@@ -27,17 +30,33 @@ function pop3Client(account: MailAccount) {
     port: account.incoming.port,
     tls: account.incoming.secure,
     user: account.username,
-    password: account.password,
+    password: account.password ?? "",
     timeout: TIMEOUT_MS,
     tlsOptions: account.allowSelfSigned ? { rejectUnauthorized: false } : undefined,
   });
 }
 
-async function withImap<T>(account: MailAccount, fn: (client: ImapFlow) => Promise<T>): Promise<T> {
-  const client = imapClient(account);
+async function connectImap(account: MailAccount): Promise<ImapFlow> {
+  const access = await accessTokenFor(account);
+  const client = imapClient(account, access?.token);
   // Swallow late socket errors so they don't crash the process.
   client.on("error", () => {});
-  await client.connect();
+  try {
+    await client.connect();
+    return client;
+  } catch (err) {
+    if (!access || !(err as { authenticationFailed?: boolean }).authenticationFailed) throw err;
+    forgetAccessToken(account);
+    // A cached token can be revoked before it expires; try once more with a new one.
+    if (access.fromCache) return connectImap(account);
+    throw new GoogleAuthError(
+      "Gmail refused the Google sign-in. Reconnect this mailbox with Google, and for Workspace accounts check that your admin allows IMAP.",
+    );
+  }
+}
+
+async function withImap<T>(account: MailAccount, fn: (client: ImapFlow) => Promise<T>): Promise<T> {
+  const client = await connectImap(account);
   try {
     return await fn(client);
   } finally {
@@ -174,6 +193,7 @@ async function scanPop3(
 
 export function describeError(err: unknown): string {
   if (!(err instanceof Error)) return "Unknown error";
+  if (err instanceof GoogleAuthError) return err.message;
   const e = err as Error & { code?: string; authenticationFailed?: boolean; responseText?: string };
   if (e.authenticationFailed || /auth|login|credentials|password/i.test(e.responseText ?? e.message)) {
     return "Authentication failed. Check your username and password (many providers need an app password).";

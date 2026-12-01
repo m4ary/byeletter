@@ -13,7 +13,10 @@ export interface MailAccount {
   protocol: Protocol;
   email: string;
   username: string;
-  password: string;
+  /** Set unless the account signs in with OAuth */
+  password?: string;
+  /** Set for accounts added with "Sign in with Google" */
+  oauth?: { provider: "google"; refreshToken: string };
   incoming: ServerConfig;
   smtp?: ServerConfig;
   /** Accept self-signed certificates (e.g. Proton Mail Bridge on localhost). */
@@ -57,6 +60,8 @@ export interface AccountSummary {
   providerId: string;
   protocol: Protocol;
   hasSmtp: boolean;
+  /** How Byeletter signs in to the mailbox */
+  auth: "password" | "google";
   createdAt: string;
   lastScanAt: string | null;
   lastScanScope: ScanScope | null;

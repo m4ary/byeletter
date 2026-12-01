@@ -63,7 +63,24 @@ Most big providers don't accept your normal password for IMAP or POP. Create an 
 | Outlook / Microsoft 365 | Microsoft is removing password logins, so this only works where your account still allows them |
 | Proton Mail | Run [Proton Mail Bridge](https://proton.me/mail/bridge) and use the password it generates (see [Docker notes](#docker-notes)) |
 
+Gmail can also be added without an app password; see [Sign in with Google](#sign-in-with-google).
+
 Email unsubscribes are sent through your provider's SMTP server. For custom servers you can add SMTP settings; without them, Byeletter opens the unsubscribe email in your own mail app instead.
+
+## Sign in with Google
+
+Optional. Byeletter has no cloud service, so you create your own Google OAuth client once. You need an address Google accepts: `https://` with a domain name, or `http://localhost`. Google rejects IP addresses such as `http://192.168.1.10:3000`. The domain only has to work in your browser, so it doesn't need to be reachable from the internet.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/auth/overview), create a project and set up the Google Auth platform. Choose **External** for Gmail accounts.
+2. Under **Data Access**, add the scope `https://mail.google.com/`. It's the only one that allows IMAP and SMTP.
+3. Under **Audience**, publish the app to **In production**. While it's in **Testing**, only listed test users can sign in, and every sign-in expires after 7 days.
+4. Under **Branding**, enter your `APP_URL` as the home page, `<APP_URL>/privacy` as the privacy policy and `<APP_URL>/terms` as the terms of service. Both pages open without the admin password.
+5. Under **Clients**, create a **Web application** client with the authorised redirect URI `<APP_URL>/api/oauth/google/callback`.
+6. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `APP_URL`, restart, and open Byeletter at that same `APP_URL`. **Sign in with Google** appears when you add a Gmail mailbox.
+
+Your app isn't verified by Google, so it shows a warning when you sign in: choose **Advanced** to continue. Workspace admins can block unverified apps. If a sign-in expires or is revoked, use **Reconnect with Google** on the mailbox.
+
+Google mailboxes always use IMAP. Removing one from Byeletter deletes its saved token; to revoke access at Google too, use [your Google account's connections](https://myaccount.google.com/connections).
 
 ## Configuration
 
@@ -75,6 +92,8 @@ Set these in `.env` (Compose) or as container environment variables.
 | `SESSION_SECRET` | recommended | 32+ random characters (`openssl rand -hex 32`). Encrypts the login cookie **and the saved mailbox passwords**. If unset, a key is derived from `ADMIN_PASSWORD`. Keep it stable: if it changes, saved mailboxes must be added again |
 | `COOKIE_SECURE` | no | `true` makes the login cookie HTTPS-only. Compose sets `false` so plain `http://` works on your network; set `true` behind HTTPS |
 | `API_KEY` | no | Enables the [API](#api) for scripts and other tools. At least 32 random characters (`openssl rand -hex 32`) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | Your OAuth client for [Sign in with Google](#sign-in-with-google) |
+| `APP_URL` | with Google | Address you open Byeletter on, e.g. `https://byeletter.example.com` |
 | `PORT` | no | Host port in Compose (default `3000`) |
 | `BYELETTER_VERSION` | no | Image version in Compose (default `latest`) |
 | `DATA_DIR` | no | Where the SQLite database is stored. Defaults to `./data`; the Docker image uses `/app/data` |
@@ -118,9 +137,12 @@ Your mailboxes and scan results live in the `byeletter-data` volume (`/app/data`
 
 - **Your data stays with you.** Byeletter only talks to your mail servers and, when you unsubscribe, to the sender's unsubscribe link or address. There's no telemetry, account or cloud service.
 - **Mailbox passwords** are checked with a real login, then stored in the local database encrypted with AES-256-GCM. They're never sent back to the browser.
-- **The whole app** is behind `ADMIN_PASSWORD` (and the API behind `API_KEY`, if you set one), with an encrypted, `httpOnly`, `SameSite=Strict` session cookie that expires after 8 hours. Wrong guesses are limited to 10 per IP every 15 minutes.
+- **Google sign-in** stores only a refresh token, encrypted the same way. Access tokens stay in memory, and Byeletter talks to Google only to sign in and renew them.
+- **The whole app**, except the privacy policy and terms, is behind `ADMIN_PASSWORD` (and the API behind `API_KEY`, if you set one), with an encrypted, `httpOnly`, `SameSite=Strict` session cookie that expires after 8 hours. Wrong guesses are limited to 10 per IP every 15 minutes.
 - **Unsubscribe links come from untrusted emails**, so one-click requests refuse private and local network addresses and don't follow redirects. Links are always read from the saved scan, never from the browser.
 - Once unlocked, the app can connect to any mail server you enter. Use a strong `ADMIN_PASSWORD`, and put the app behind HTTPS if you expose it to the internet.
+
+Every installation has a **Privacy Policy** at `/privacy` and **Terms of Service** at `/terms`. They describe the unmodified app and are a starting point, not legal advice. If other people use your installation, check that they fit your situation.
 
 Found a vulnerability? Please report it privately (best effort, no guarantees); see [SECURITY.md](SECURITY.md).
 

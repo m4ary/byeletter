@@ -53,13 +53,16 @@ src/lib/newsletters.ts   Header parsing (List-Unsubscribe, List-Id, …), Messag
 src/lib/db.ts            SQLite (node:sqlite) connection and schema
 src/lib/store.ts         Mailboxes, scan results and unsubscribe history
 src/lib/crypto.ts        AES-256-GCM encryption for saved credentials
+src/lib/google-oauth.ts  Google sign-in, token renewal and the in-memory access token cache
+src/lib/google-flow.ts   Cookie that carries a Google sign-in from start to callback
 src/lib/unsubscribe.ts   One-click POST, mailto via SMTP (nodemailer), manual fallback
 src/lib/safe-fetch.ts    HTTP POST that refuses private and local addresses
 src/lib/session.ts       Encrypted cookie session and admin password check
 src/proxy.ts             Locks every route behind the admin password
 src/app/unlock           Admin login page
 src/app/(app)            Dashboard, Mailboxes and Add mailbox pages
-src/app/api/*            Route handlers: unlock, lock, accounts, scan, overview, unsubscribe
+src/app/(legal)          Public privacy policy and terms; keep them true when data handling changes
+src/app/api/*            Route handlers: unlock, lock, accounts, scan, overview, unsubscribe, oauth
 src/components/*         Dashboard, newsletter table, mailbox cards and forms
 Dockerfile               Multi-stage production image
 .github/workflows        Image build and release automation

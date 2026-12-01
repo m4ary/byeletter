@@ -41,6 +41,8 @@ curl -X POST "$BYELETTER/api/accounts" \
   -d '{"email": "me@gmail.com", "password": "your-app-password", "label": "Personal"}'
 ```
 
+Signing in with Google needs a browser, so it can't be done with the API key alone. Mailboxes added that way work with every other endpoint and have `"auth": "google"`.
+
 For any other server:
 
 ```bash

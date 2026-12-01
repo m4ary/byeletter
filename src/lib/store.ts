@@ -27,8 +27,11 @@ export function listAccounts(): AccountSummary[] {
     .all() as Row[];
   return rows.map((r) => {
     let hasSmtp = false;
+    let auth: AccountSummary["auth"] = "password";
     try {
-      hasSmtp = Boolean(decryptJson<MailAccount>(String(r.secret)).smtp);
+      const account = decryptJson<MailAccount>(String(r.secret));
+      hasSmtp = Boolean(account.smtp);
+      auth = account.oauth?.provider ?? "password";
     } catch {
       // unreadable secret; surfaced as lastError when scanning
     }
@@ -39,6 +42,7 @@ export function listAccounts(): AccountSummary[] {
       providerId: String(r.provider_id),
       protocol: r.protocol === "pop3" ? "pop3" : "imap",
       hasSmtp,
+      auth,
       createdAt: String(r.created_at),
       lastScanAt: str(r.last_scan_at),
       lastScanScope: (str(r.last_scan_scope) as ScanScope | null) ?? null,
@@ -83,6 +87,11 @@ export function createAccount(account: MailAccount, label?: string): string {
       new Date().toISOString(),
     );
   return id;
+}
+
+/** Replace a mailbox's saved sign-in and clear the error that the old one caused. */
+export function updateCredentials(id: string, account: MailAccount) {
+  db().prepare("UPDATE accounts SET secret = ?, last_error = NULL WHERE id = ?").run(encryptJson(account), id);
 }
 
 export function renameAccount(id: string, label: string) {
