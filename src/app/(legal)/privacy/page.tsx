@@ -29,7 +29,10 @@ export default async function PrivacyPage() {
       </Section>
 
       <Section title="What Byeletter reads">
-        <p>When you add a mailbox and scan it, Byeletter connects to your mail server and downloads message headers only:</p>
+        <p>
+          When you add a mailbox and scan it, Byeletter connects to your mail server over IMAP or POP3, or to Microsoft Graph
+          for Outlook mailboxes added with Microsoft sign-in, and downloads message headers only:
+        </p>
         <ul>
           <li>sender, subject, date and message ID;</li>
           <li>mailing-list headers, including the unsubscribe links and addresses.</li>
@@ -158,8 +161,10 @@ export default async function PrivacyPage() {
       <Section title="Microsoft user data">
         <p>
           If you add Outlook with Sign in with Microsoft, Byeletter asks for your basic profile and email address, to
-          identify the mailbox, and for IMAP access, SMTP sending and staying connected. It uses them only to read headers
-          and to send the unsubscribe emails you ask for.
+          identify the mailbox, and through Microsoft Graph for permission to read and send mail and to stay connected.
+          Microsoft&rsquo;s wording for reading mail is broad, but Byeletter only ever requests message headers, and only
+          sends the unsubscribe emails you ask for, which are saved in your Sent Items. Mailboxes added before version 2.0
+          use IMAP and SMTP access instead.
         </p>
       </Section>
 

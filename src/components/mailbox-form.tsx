@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 import { OAUTH_NAMES, startOAuth } from "./oauth-sign-in";
 import { secondaryButton } from "./ui";
 import type { Provider } from "@/lib/providers";
-import type { OAuthProvider, Protocol, ServerConfig } from "@/lib/types";
+import type { OAuthProvider, PasswordProtocol as Protocol, ServerConfig } from "@/lib/types";
 
 const inputClass =
   "w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-neutral-100";
@@ -247,7 +247,7 @@ export default function MailboxForm({
           >
             Sign in with {OAUTH_NAMES[signInWith]}
           </button>
-          <p className="text-center text-xs text-neutral-500">Uses IMAP. Or add it with an app password:</p>
+          <p className="text-center text-xs text-neutral-500">Or add it with an app password:</p>
         </div>
       )}
 

@@ -2,6 +2,7 @@ import "server-only";
 import nodemailer from "nodemailer";
 import { accountsEnabled } from "./auth-config";
 import { SEND_DEADLINE_MS, withDeadline } from "./limits";
+import { sendGraphMail } from "./graph";
 import { dialTarget } from "./net-guard";
 import { accessTokenFor, forgetAccessToken, refusedError, type SaveTokens } from "./oauth";
 import { safePost } from "./safe-fetch";
@@ -38,9 +39,14 @@ async function oneClick(url: string): Promise<UnsubscribeOutcome> {
 }
 
 async function sendMailto(account: MailAccount, mailto: string, save?: SaveTokens): Promise<UnsubscribeOutcome> {
-  if (!account.smtp) throw new Error("No SMTP server configured");
   const target = parseMailto(mailto);
   if (!target) throw new Error("Invalid mailto address");
+  const message = { to: target.to, subject: target.subject.slice(0, 200), text: target.body.slice(0, 1000) };
+  if (account.protocol === "graph") {
+    await sendGraphMail(account, message, save);
+    return { status: "done", method: "mailto", detail: `Unsubscribe email sent to ${target.to}.` };
+  }
+  if (!account.smtp) throw new Error("No SMTP server configured");
 
   const server = await dialTarget(account.smtp, "smtp");
   const access = await accessTokenFor(account, save);
@@ -64,13 +70,7 @@ async function sendMailto(account: MailAccount, mailto: string, save?: SaveToken
     },
   });
   try {
-    const message = {
-      from: account.email,
-      to: target.to,
-      subject: target.subject.slice(0, 200),
-      text: target.body.slice(0, 1000),
-    };
-    await withDeadline(transport.sendMail(message), SEND_DEADLINE_MS, () => transport.close());
+    await withDeadline(transport.sendMail({ from: account.email, ...message }), SEND_DEADLINE_MS, () => transport.close());
   } catch (err) {
     if (!access || (err as { code?: string }).code !== "EAUTH") throw err;
     forgetAccessToken(account);
@@ -103,7 +103,7 @@ export async function unsubscribe(
     }
   }
 
-  if (account.smtp) {
+  if (account.smtp || account.protocol === "graph") {
     for (const mailto of methods.mailtos) {
       try {
         return await sendMailto(account, mailto, save);

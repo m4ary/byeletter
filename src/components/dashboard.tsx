@@ -32,7 +32,7 @@ export default function Dashboard({ initial }: { initial: Overview }) {
     .filter((d): d is string => Boolean(d))
     .sort()
     .at(-1);
-  const hasImap = accounts.some((a) => a.protocol === "imap");
+  const hasImap = accounts.some((a) => a.protocol !== "pop3");
   const scanning = accounts.filter((a) => progress[a.id] && progress[a.id].state !== "done");
 
   return (

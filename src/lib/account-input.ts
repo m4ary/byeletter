@@ -2,7 +2,7 @@ import { accountsEnabled } from "./auth-config";
 import { normalizeEmail } from "./crypto";
 import { refuseServer } from "./net-guard";
 import { availableProviders, detectProvider } from "./providers";
-import type { MailAccount, Protocol, ServerConfig } from "./types";
+import type { MailAccount, PasswordProtocol, ServerConfig } from "./types";
 
 function parseServer(value: unknown): ServerConfig | undefined {
   if (!value || typeof value !== "object") return undefined;
@@ -20,7 +20,7 @@ export function parseAccountInput(
   const email = typeof body.email === "string" ? body.email.trim() : "";
   const password = typeof body.password === "string" ? body.password : "";
   const username = (typeof body.username === "string" && body.username.trim()) || email;
-  const protocol: Protocol = body.protocol === "pop3" ? "pop3" : "imap";
+  const protocol: PasswordProtocol = body.protocol === "pop3" ? "pop3" : "imap";
   // Without a providerId (e.g. API calls), pick the preset from the email domain.
   const providerId =
     typeof body.providerId === "string" ? body.providerId : (detectProvider(email)?.id ?? "custom");

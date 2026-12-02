@@ -14,6 +14,7 @@ import {
   VERIFY_DEADLINE_MS,
   withDeadline,
 } from "./limits";
+import { scanGraph, verifyGraph } from "./graph";
 import { groupNewsletters, parseHeaderBlock, WANTED_HEADERS, type ParsedMessage } from "./newsletters";
 import type { MailAccount, Newsletter, ScanScope } from "./types";
 
@@ -148,6 +149,7 @@ const verifying = new Gate(6, 40);
 /** Log in once to make sure the credentials work. Throws a readable error otherwise. */
 export async function verifyAccount(account: MailAccount): Promise<void> {
   try {
+    if (account.protocol === "graph") return await verifyGraph(account);
     const done = await verifying.run(async () => {
       if (account.protocol === "imap") await withImap(account, VERIFY_DEADLINE_MS, async () => {});
       else await withPop3(account, VERIFY_DEADLINE_MS, 1024 * 1024, (c) => c.STAT());
@@ -198,6 +200,7 @@ export async function scanAccount(
   opts: { scope: ScanScope; limit: number; onProgress?: (u: ScanUpdate) => void; save?: SaveTokens },
 ): Promise<AccountScanResult> {
   const limit = Math.max(1, Math.min(opts.limit, MAX_PER_FOLDER));
+  if (account.protocol === "graph") return scanGraph(account, { ...opts, limit });
   return account.protocol === "imap"
     ? scanImap(account, opts.scope, limit, opts.onProgress, opts.save)
     : scanPop3(account, limit, opts.onProgress);

@@ -61,7 +61,7 @@ Most big providers don't accept your normal password for IMAP or POP. Create an 
 | Gmail | Turn on 2-Step Verification, create an [App Password](https://myaccount.google.com/apppasswords), and enable IMAP in Gmail settings |
 | Yahoo / AOL | Account Security → Generate app password |
 | iCloud | IMAP only. Create an app-specific password at [appleid.apple.com](https://appleid.apple.com) |
-| Outlook / Microsoft 365 | Use [Sign in with Microsoft](#sign-in-with-microsoft). Microsoft is removing password logins |
+| Outlook / Microsoft 365 | Use [Sign in with Microsoft](#sign-in-with-microsoft), which needs no IMAP setting. Microsoft is removing password logins |
 | Proton Mail | Run [Proton Mail Bridge](https://proton.me/mail/bridge) and use the password it generates (see [Docker notes](#docker-notes)) |
 
 Gmail and Outlook can also be added without an app password; see [Sign in with Google](#sign-in-with-google) and [Sign in with Microsoft](#sign-in-with-microsoft).
@@ -102,15 +102,17 @@ Because strangers choose which mail servers to connect to, accounts mode only co
 
 ## Sign in with Microsoft
 
-Optional. For outlook.com, hotmail.com and Microsoft 365, with your own app registration:
+Optional. For outlook.com, hotmail.com and Microsoft 365. Byeletter reads these mailboxes through [Microsoft Graph](https://learn.microsoft.com/en-us/graph/api/resources/message), so nobody has to turn on IMAP, and an admin who blocks IMAP doesn't block it. You need your own app registration:
 
 1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **App registrations → New registration**. Choose **Accounts in any organizational directory and personal Microsoft accounts**.
 2. Add a **Web** redirect URI: `<APP_URL>/api/oauth/microsoft/callback`.
-3. Under **API permissions**, add these **delegated** permissions: Microsoft Graph `openid`, `email`, `profile`, `offline_access`, `IMAP.AccessAsUser.All` and `SMTP.Send`.
+3. Under **API permissions**, add these **delegated** Microsoft Graph permissions: `openid`, `email`, `profile`, `offline_access`, `Mail.Read` and `Mail.Send`.
 4. Under **Certificates & secrets**, create a client secret and copy its **Value**, not its Secret ID. It expires after at most 24 months.
 5. Set `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` and `APP_URL`, and restart. `MICROSOFT_TENANT` is `common` unless you only want one organisation.
 
-Personal accounts must turn on IMAP in Outlook.com, under **Settings → Mail → Forwarding and IMAP**. Work and school accounts may need an admin to approve the app, especially while its publisher isn't verified, and their admin can turn off IMAP or SMTP.
+`Mail.Read` is broader than Byeletter needs, but Microsoft doesn't document that the narrower `Mail.ReadBasic` returns message headers. Byeletter only ever requests headers. Unsubscribe emails are sent with `Mail.Send` and appear in the user's Sent Items.
+
+Work and school accounts may need an admin to approve the app, especially while its publisher isn't verified. Mailboxes added with version 1.5 keep using IMAP and SMTP until they are reconnected, which moves them to Graph; for those, keep the `IMAP.AccessAsUser.All` and `SMTP.Send` permissions of Office 365 Exchange Online.
 
 ## Sign in with Google
 

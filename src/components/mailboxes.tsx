@@ -67,8 +67,8 @@ function MailboxCard({
           )}
           <p className="truncate text-sm text-neutral-500">{account.email}</p>
           <p className="mt-1 text-xs text-neutral-400">
-            {provider} · {account.protocol.toUpperCase()}
-            {account.hasSmtp ? " · SMTP" : ""}
+            {provider} · {account.protocol === "graph" ? "Microsoft Graph" : account.protocol.toUpperCase()}
+            {account.hasSmtp && account.protocol !== "graph" ? " · SMTP" : ""}
             {account.auth !== "password" ? ` · ${OAUTH_NAMES[account.auth]} sign-in` : ""}
           </p>
         </div>
@@ -122,7 +122,7 @@ function MailboxCard({
           label="Scan"
           variant="secondary"
           busy={busy}
-          allowAllFolders={account.protocol === "imap"}
+          allowAllFolders={account.protocol !== "pop3"}
           onScan={onScan}
         />
       </div>
@@ -147,7 +147,7 @@ export default function Mailboxes({ initial }: { initial: Overview }) {
                 label="Scan all"
                 variant="secondary"
                 busy={active}
-                allowAllFolders={accounts.some((a) => a.protocol === "imap")}
+                allowAllFolders={accounts.some((a) => a.protocol !== "pop3")}
                 onScan={(scope, limit) => scan(undefined, scope, limit)}
               />
             )}

@@ -53,6 +53,7 @@ src/lib/newsletters.ts   Header parsing (List-Unsubscribe, List-Id, …), Messag
 src/lib/db.ts            SQLite (node:sqlite) connection and schema
 src/lib/store.ts         Mailboxes, scan results and unsubscribe history
 src/lib/crypto.ts        Vaults: per-user keys, encrypted boxes, password and recovery wrapping
+src/lib/graph.ts         Outlook through Microsoft Graph: scanning and sending
 src/lib/oauth.ts         Google and Microsoft sign-in, token renewal and the access token cache
 src/lib/oauth-flow.ts    Cookie that carries a provider sign-in from start to callback
 src/lib/users.ts         Accounts mode: users, passwords and recovery codes

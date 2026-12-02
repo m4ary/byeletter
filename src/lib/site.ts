@@ -10,7 +10,7 @@ export const REPOSITORY = "https://github.com/m4ary/byeletter";
 export const LANDING_UPDATED = "2026-12-02";
 
 export const DEFINITION =
-  "Byeletter is a free, open-source newsletter unsubscriber. It connects to your mailboxes over IMAP or POP3, reads only message headers, lists every sender that offers an unsubscribe link, and unsubscribes you from the ones you choose. Each user's saved data is encrypted with their own key, which only their password or recovery code can open.";
+  "Byeletter is a free, open-source newsletter unsubscriber. It connects to your mailboxes over IMAP, POP3 or Microsoft Graph, reads only message headers, lists every sender that offers an unsubscribe link, and unsubscribes you from the ones you choose. Each user's saved data is encrypted with their own key, which only their password or recovery code can open.";
 
 export const STEPS = [
   [
@@ -26,7 +26,7 @@ export const STEPS = [
 
 export const PROVIDERS_SUPPORTED = [
   ["Gmail and Google Workspace", "Google sign-in or app password"],
-  ["Outlook, Hotmail and Microsoft 365", "Microsoft sign-in"],
+  ["Outlook, Hotmail and Microsoft 365", "Microsoft sign-in, no IMAP setting needed"],
   ["Yahoo and AOL", "App password"],
   ["iCloud", "App-specific password"],
   ["Fastmail, Zoho, Yandex, GMX and Mail.com", "App password, or password where allowed"],
@@ -52,7 +52,7 @@ export const FAQ = [
   ],
   [
     "Can Byeletter read my email?",
-    "It reads headers: sender, subject, date and unsubscribe links. Over IMAP it requests only those. It never downloads message bodies or attachments, and it opens your mailbox read-only, so nothing is moved, changed or deleted.",
+    "It reads headers: sender, subject, date and unsubscribe links, and requests only those. It never downloads message bodies or attachments, and it opens your mailbox read-only, so nothing is moved, changed or deleted.",
   ],
   [
     "Can you see my data?",

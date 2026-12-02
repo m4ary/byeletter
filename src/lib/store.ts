@@ -75,7 +75,7 @@ export function listAccounts(vault: Vault): AccountSummary[] {
         email: record?.credentials.email ?? "",
         providerId: record?.credentials.providerId ?? "custom",
         protocol: record?.credentials.protocol ?? "imap",
-        hasSmtp: Boolean(record?.credentials.smtp),
+        hasSmtp: Boolean(record?.credentials.smtp) || record?.credentials.protocol === "graph",
         auth: record?.credentials.oauth?.provider ?? "password",
         createdAt: record?.createdAt ?? "",
         lastScanAt: record?.lastScanAt ?? null,
@@ -100,7 +100,9 @@ export function getAccount(vault: Vault, id: string): MailAccount | null {
 /** Why this mailbox can't be added, or null. */
 export function accountRefusal(vault: Vault, { email, protocol }: MailAccount): string | null {
   const accounts = listAccounts(vault);
-  if (accounts.some((a) => a.email.toLowerCase() === email.toLowerCase() && a.protocol === protocol)) {
+  // Outlook through IMAP and through Graph is the same mailbox.
+  const kind = (p: string) => (p === "pop3" ? "pop3" : "imap");
+  if (accounts.some((a) => a.email.toLowerCase() === email.toLowerCase() && kind(a.protocol) === kind(protocol))) {
     return `${email} is already added.`;
   }
   return vault.uid !== OWNER && accounts.length >= MAX_MAILBOXES ? `You can add up to ${MAX_MAILBOXES} mailboxes.` : null;

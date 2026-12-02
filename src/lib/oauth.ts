@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { appOrigin } from "./auth-config";
-import { getProvider } from "./providers";
+import { getProvider, type Provider } from "./providers";
 import type { MailAccount, OAuthProvider } from "./types";
 
 const TIMEOUT_MS = 20_000;
@@ -35,19 +35,26 @@ interface Definition {
   scopes: string[];
   /** The scope the app can't work without; people can refuse it on some consent screens */
   mailScope: string;
-  /** Sent on refresh too */
-  refreshScopes?: boolean;
+  /** Scopes to send when renewing; only Microsoft wants them */
+  refreshScopes?: (account: MailAccount) => string[];
   authParams: Record<string, string>;
   issuerOk: (claims: Claims) => boolean;
   /** Mailbox address and IMAP username, if the claims identify one */
   mailbox: (claims: Claims) => string | undefined;
-  /** SMTP server, where it differs from the preset */
-  smtp?: (claims: Claims) => MailAccount["smtp"];
+  /** How the mailbox is read once signed in */
+  mailboxAccess: (preset: Provider) => Pick<MailAccount, "protocol" | "incoming" | "smtp">;
   refused: string;
 }
 
 // Directory Microsoft uses for personal accounts (outlook.com, hotmail.com, live.com).
 const MICROSOFT_PERSONAL = "9188040d-6c67-4c5b-b112-36a304b66dad";
+
+const GRAPH_SCOPES = ["https://graph.microsoft.com/Mail.Read", "https://graph.microsoft.com/Mail.Send"];
+// outlook.office.com (not office365.com) also covers personal accounts.
+const OUTLOOK_IMAP_SCOPES = [
+  "https://outlook.office.com/IMAP.AccessAsUser.All",
+  "https://outlook.office.com/SMTP.Send",
+];
 
 function microsoftUrl(endpoint: string) {
   const tenant = process.env.MICROSOFT_TENANT?.trim() || "common";
@@ -67,6 +74,7 @@ const DEFINITIONS: Record<OAuthProvider, Definition> = {
     authParams: { access_type: "offline", prompt: "consent" },
     issuerOk: (c) => c.iss === "https://accounts.google.com" || c.iss === "accounts.google.com",
     mailbox: (c) => (c.email_verified === true ? c.email : undefined),
+    mailboxAccess: (preset) => ({ protocol: "imap", incoming: preset.imap!, smtp: preset.smtp }),
     refused:
       "Gmail refused the Google sign-in. Reconnect this mailbox with Google, and for Workspace accounts check that your admin allows IMAP.",
   },
@@ -75,27 +83,19 @@ const DEFINITIONS: Record<OAuthProvider, Definition> = {
     presetId: "outlook",
     authUrl: () => microsoftUrl("authorize"),
     tokenUrl: () => microsoftUrl("token"),
-    // outlook.office.com (not office365.com) also covers personal accounts.
-    scopes: [
-      "openid",
-      "email",
-      "profile",
-      "offline_access",
-      "https://outlook.office.com/IMAP.AccessAsUser.All",
-      "https://outlook.office.com/SMTP.Send",
-    ],
-    mailScope: "https://outlook.office.com/IMAP.AccessAsUser.All",
-    refreshScopes: true,
+    // Graph needs no IMAP setting. Mail.Read because Microsoft doesn't say whether the narrower
+    // Mail.ReadBasic returns message headers; only headers are ever requested.
+    scopes: ["openid", "email", "profile", "offline_access", ...GRAPH_SCOPES],
+    mailScope: "https://graph.microsoft.com/Mail.Read",
+    // Mailboxes added with 1.5 read Outlook over IMAP, and their sign-in only covers that.
+    refreshScopes: (account) => ["offline_access", ...(account.protocol === "graph" ? GRAPH_SCOPES : OUTLOOK_IMAP_SCOPES)],
     authParams: { response_mode: "query", prompt: "select_account" },
     issuerOk: (c) => Boolean(c.tid) && c.iss === `https://login.microsoftonline.com/${c.tid}/v2.0`,
     // Only used as the mailbox to open. Microsoft then checks that the token may open it, so a
     // misleading claim gets nothing but a failed login.
     mailbox: (c) => (c.tid === MICROSOFT_PERSONAL ? (c.email ?? c.preferred_username) : c.preferred_username),
-    smtp: (c) => ({
-      host: c.tid === MICROSOFT_PERSONAL ? "smtp-mail.outlook.com" : "smtp.office365.com",
-      port: 587,
-      secure: false,
-    }),
+    mailboxAccess: () => ({ protocol: "graph", incoming: { host: "graph.microsoft.com", port: 443, secure: true } }),
+    // Only mailboxes added with 1.5 still use IMAP and can get this.
     refused:
       "Outlook refused the Microsoft sign-in. For outlook.com and hotmail.com, turn on IMAP in Outlook.com under Settings, Mail, Forwarding and IMAP. For work accounts, check that your admin allows IMAP. Then reconnect this mailbox with Microsoft.",
   },
@@ -227,8 +227,10 @@ export async function finishOAuth(id: OAuthProvider, code: string, verifier: str
     // Here an invalid grant means a stale or reused code, not a revoked mailbox.
     throw err.code === "invalid_grant" ? new OAuthError("This sign-in has expired. Start again from Byeletter.") : err;
   });
+  // Microsoft gives Graph scopes without their prefix, e.g. "Mail.Read".
   const granted = data.scope?.toLowerCase().split(" ") ?? [];
-  if (!granted.includes(def.mailScope.toLowerCase())) {
+  const mailScope = def.mailScope.toLowerCase();
+  if (!granted.includes(mailScope) && !granted.includes(mailScope.split("/").pop()!)) {
     throw new OAuthError(`Byeletter was not given access to your mail. Sign in with ${def.name} again and allow it.`);
   }
   const claims = readClaims(id, data.id_token, config.clientId);
@@ -238,12 +240,10 @@ export async function finishOAuth(id: OAuthProvider, code: string, verifier: str
   const preset = getProvider(def.presetId)!;
   return {
     providerId: preset.id,
-    protocol: "imap",
     email,
     username: email,
     oauth: { provider: id, refreshToken: data.refresh_token },
-    incoming: preset.imap!,
-    smtp: def.smtp?.(claims) ?? preset.smtp,
+    ...def.mailboxAccess(preset),
   };
 }
 
@@ -277,7 +277,7 @@ export async function accessTokenFor(
   const data = await tokenRequest(provider, {
     grant_type: "refresh_token",
     refresh_token: refreshToken,
-    ...(def.refreshScopes && { scope: def.scopes.join(" ") }),
+    ...(def.refreshScopes && { scope: def.refreshScopes(account).join(" ") }),
   });
   if (!data.access_token) throw new OAuthError(`${def.name} did not return an access token.`);
   if (data.refresh_token && data.refresh_token !== refreshToken) {

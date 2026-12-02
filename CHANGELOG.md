@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-02
+
+### Changed
+- **Sign in with Microsoft now reads Outlook through Microsoft Graph instead of IMAP**, so outlook.com, hotmail.com and Microsoft 365 mailboxes work without turning on IMAP, even where an admin blocks it. Unsubscribe emails are sent through Graph and saved in Sent Items. The app registration needs the delegated Graph permissions `Mail.Read` and `Mail.Send` (see the README).
+- Outlook mailboxes added with 1.5 keep working over IMAP. Reconnecting one with Microsoft moves it to Graph.
+
+### Added
+- Clear messages when a Microsoft account has no Outlook mailbox, or an organisation hasn't approved Byeletter.
+
 ## [1.5.0] - 2026-12-02
 
 ### Added

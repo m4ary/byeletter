@@ -1,6 +1,10 @@
 export type OAuthProvider = "google" | "microsoft";
 
-export type Protocol = "imap" | "pop3";
+/** "graph" is Outlook read through Microsoft Graph, for mailboxes added with Microsoft sign-in. */
+export type Protocol = "imap" | "pop3" | "graph";
+
+/** What a mail provider preset can offer for a mailbox added with a password. */
+export type PasswordProtocol = "imap" | "pop3";
 
 export interface ServerConfig {
   host: string;
