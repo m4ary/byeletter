@@ -72,11 +72,15 @@ export default async function PrivacyPage() {
           <li>
             <strong>Kept senders:</strong> the addresses you chose to stay subscribed to.
           </li>
+          <li>
+            <strong>Connected AI apps:</strong> the name each app gave, the address it returns to after you allow it, and
+            when it was connected and last used.
+          </li>
         </ul>
         <p>
           {accounts
-            ? "Mailboxes, credentials, newsletters, history and kept senders are encrypted with AES-256-GCM using your own key. The operator can see how many mailboxes an account has, roughly how much data, and while a scan is waiting or running, which mailbox it is for, whether it covers the inbox or all folders, and how many messages per folder; not what is in any of it."
-            : "Mailboxes, credentials, newsletters, history and kept senders are encrypted with AES-256-GCM using a key derived from the server's secret."}
+            ? "Mailboxes, credentials, newsletters, history, kept senders and connected AI apps are encrypted with AES-256-GCM using your own key. The operator can see how many mailboxes and AI apps an account has, roughly how much data, and while a scan is waiting or running, which mailbox it is for, whether it covers the inbox or all folders, and how many messages per folder; not what is in any of it."
+            : "Mailboxes, credentials, newsletters, history, kept senders and connected AI apps are encrypted with AES-256-GCM using a key derived from the server's secret."}
         </p>
         <p>
           Wrong passwords and requests for emails are counted in memory to block abuse{accounts && ", using a shortened hash of your email or network address"}. The operator&rsquo;s server or reverse proxy may keep its own logs.
@@ -138,6 +142,15 @@ export default async function PrivacyPage() {
             <strong>Newsletter senders,</strong> when you unsubscribe. A one-click request shows them the unsubscribe link
             and the server&rsquo;s IP address. An unsubscribe email comes from your own address. If you open a link
             yourself, the sender&rsquo;s site sees your browser.
+          </li>
+          <li>
+            <strong>AI apps you connect,</strong> such as Claude. When you allow one, it can list your mailboxes and the
+            newsletters found (senders, number of emails, latest subject and date), start scans, and unsubscribe you or
+            mark senders. What it reads is handled by that app&rsquo;s provider under its own privacy policy. It never
+            gets your mail passwords or the contents of your emails. The app holds tokens that let it act as you
+            {accounts ? ", which carry your key sealed with the server's secret, like your browser's cookie" : ""}; they
+            stop working when you disconnect the app in Settings{accounts ? ", change your password or sign out everywhere" : ""}, or
+            after 30 days without use.
           </li>
         </ul>
         {!accounts && (

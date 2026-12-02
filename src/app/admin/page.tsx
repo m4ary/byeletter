@@ -96,6 +96,13 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       ],
     ],
     [
+      "AI apps",
+      [
+        ["AI apps connected", n("ai:connected")],
+        ["Tool calls from AI apps", n("ai:tool")],
+      ],
+    ],
+    [
       "Emails we sent",
       [
         ["Accepted by Resend", n("email:sent")],

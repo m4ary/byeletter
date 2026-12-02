@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { sortNewsletters, type NewsletterSort } from "@/lib/sort";
 import type { AccountSummary, NewsletterRow } from "@/lib/types";
 import { card, formatDate, secondaryButton, selectClass } from "./ui";
 
@@ -56,13 +57,14 @@ export default function NewsletterTable({
   const [accountFilter, setAccountFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("review");
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<NewsletterSort>("emails");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [working, setWorking] = useState<Set<string>>(new Set());
   const [bulkRunning, setBulkRunning] = useState(false);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return rows.filter(
+    const matching = rows.filter(
       (n) =>
         (accountFilter === "all" || n.accountId === accountFilter) &&
         (statusFilter === "all" || statusOf(n) === statusFilter) &&
@@ -71,7 +73,8 @@ export default function NewsletterTable({
           n.address.includes(q) ||
           n.latestSubject.toLowerCase().includes(q)),
     );
-  }, [rows, accountFilter, statusFilter, query]);
+    return sortNewsletters(matching, sort);
+  }, [rows, accountFilter, statusFilter, query, sort]);
 
   async function run(n: NewsletterRow, action: "unsubscribe" | "mark-done" | "reset" | "keep" | "unkeep") {
     const key = rowKey(n);
@@ -130,6 +133,10 @@ export default function NewsletterTable({
           <option value="kept">Kept</option>
           <option value="unsubscribed">Unsubscribed</option>
           <option value="all">All</option>
+        </select>
+        <select aria-label="Sort" className={selectClass} value={sort} onChange={(e) => setSort(e.target.value as NewsletterSort)}>
+          <option value="emails">Most emails</option>
+          <option value="latest">Latest email</option>
         </select>
         <input
           type="search"

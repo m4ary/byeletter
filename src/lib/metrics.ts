@@ -25,7 +25,9 @@ export type Metric =
   | "unsubscribe:manual"
   | "unsubscribe:failed"
   | "email:sent"
-  | "email:failed";
+  | "email:failed"
+  | "ai:connected"
+  | "ai:tool";
 
 export type Source = "direct" | "search" | "ai" | "social" | "other";
 

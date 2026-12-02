@@ -78,14 +78,14 @@ export function FinishSignUpForm() {
   );
 }
 
-export function SignInForm() {
+export function SignInForm({ next = "/" }: { next?: string }) {
   return (
     <AccountForm
       button="Sign in"
       busyLabel="Unlocking your data…"
       action={async (f) => {
         await postAccount("signin", { email: f.email, password: f.password });
-        enter();
+        enter(next);
       }}
     >
       {email}

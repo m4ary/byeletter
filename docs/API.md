@@ -106,6 +106,8 @@ Errors look like `{ "error": "message" }`.
 | `GET /api/scan` | | Live progress of running scans, by mailbox id: `state`, `scope`, `limit`, `kind` (`"new"` or `"full"`), `scanned` and, when known, `expected` |
 | `GET /api/overview` | | Mailboxes, scan progress, every newsletter found and totals |
 | `POST /api/unsubscribe` | `{ "accountId": "…", "address": "news@example.com", "action": "unsubscribe" }` | Unsubscribe from a sender found by a scan. `action` can also be `mark-done` or `reset` |
+| `GET /api/connections` | | AI apps connected over MCP, and the connector address |
+| `DELETE /api/connections/{id}` | | Disconnect an AI app |
 | `POST /api/keep` | `{ "accountId": "…", "address": "news@example.com", "keep": true }` | Mark a sender as one you want to stay subscribed to (`"keep": false` undoes it). Kept senders show `"kept": true` in the overview |
 
 ### Example: add a mailbox, scan all folders, list newsletters
@@ -131,3 +133,7 @@ curl -s "$BYELETTER/api/overview" -H "Authorization: Bearer $API_KEY" \
 ```json
 { "id": "gmail", "name": "Gmail", "domains": ["gmail.com", "googlemail.com"], "protocols": ["imap", "pop3"], "smtp": true, "note": "Requires 2-Step Verification and an App Password…" }
 ```
+
+## MCP
+
+AI apps connect to `https://your-byeletter/mcp` (Streamable HTTP, JSON responses, no sessions) with an OAuth 2.1 bearer token. Discovery: `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`. Endpoints: `/oauth/register` (RFC 7591, public clients), `/oauth/authorize` (the user signs in and allows the app; PKCE S256 required), `/oauth/token` (`authorization_code` and `refresh_token`; refresh tokens rotate and work once), `/oauth/revoke`. Access tokens last 1 hour; a connection unused for 30 days ends. See the [README](../README.md#connect-an-ai-app) for the tools.

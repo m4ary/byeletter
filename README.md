@@ -34,7 +34,8 @@
 - **Scan everything, or one mailbox deeply.** Scan all mailboxes together or one at a time, the inbox or every folder, reading the newest 100–5,000 messages per folder. Scans run in the background with live progress, and keep going if you close the browser.
 - **Only new mail on the next scan.** After the first scan, IMAP and Outlook mailboxes read only mail that arrived since, and add it to the results. Tick **Full rescan** to read everything again.
 - **Survives restarts.** Waiting and running scans are remembered. After a restart or update they start again the next time their owner opens Byeletter (the key needed to save the results is never written to disk).
-- **Keep what you want.** Mark senders you want to stay subscribed to, and they move out of the list to review.
+- **Keep what you want.** Mark senders you want to stay subscribed to, and they move out of the list to review. Sort the rest by most emails or by latest email.
+- **Ask your AI.** Connect Claude or another AI app over [MCP](#connect-an-ai-app) and say "unsubscribe me from the shopping newsletters I never open".
 - **Smart detection.** Any message with a `List-Unsubscribe` header counts as a newsletter. Messages are grouped by sender, and a message found in several folders (Gmail labels, for example) is counted once. Only headers are downloaded, so scans are fast.
 - **One-click unsubscribe.** Byeletter tries the most automatic method first:
   1. **One-click** ([RFC 8058](https://www.rfc-editor.org/rfc/rfc8058)): a request to the sender's unsubscribe endpoint.
@@ -138,6 +139,28 @@ Optional. Byeletter has no cloud service, so you create your own Google OAuth cl
 Your app isn't verified by Google, so it shows a warning when you sign in: choose **Advanced** to continue. Workspace admins can block unverified apps. If a sign-in expires or is revoked, use **Reconnect with Google** on the mailbox.
 
 Google mailboxes always use IMAP. Removing one from Byeletter deletes its saved token; to revoke access at Google too, use [your Google account's connections](https://myaccount.google.com/connections).
+
+## Connect an AI app
+
+Byeletter is an [MCP](https://modelcontextprotocol.io) server, so Claude and other AI apps that support remote MCP connectors can work with your newsletters for you.
+
+1. In Byeletter, open **Settings** and copy the **Connector address** (`https://your-byeletter/mcp`).
+2. In Claude, open **Settings → Connectors → Add custom connector**, paste the address and click **Connect**.
+3. Sign in to Byeletter if asked, check what the app will be able to do, and click **Allow**.
+
+Then ask things like "scan my inboxes and show the newsletters that send me the most email" or "unsubscribe me from the ones I haven't opened this year".
+
+| Tool | What it does |
+| --- | --- |
+| `list_mailboxes` | Mailboxes, their last scan and totals |
+| `scan_mailboxes` | Start scans: inbox or all folders, depth, full rescan |
+| `get_scan_status` | Progress of running scans |
+| `list_newsletters` | Newsletters with number of emails and latest email; filter, search, sort by most emails or latest email, paging |
+| `unsubscribe` | Unsubscribe from up to 50 senders at once |
+| `keep_senders` | Mark senders to keep, or undo |
+| `mark_unsubscribed` | Record a sender you finished unsubscribing from by hand, or undo |
+
+**How access works.** Connecting uses OAuth 2.1 with PKCE and dynamic client registration, as MCP expects. Nothing to configure, but `APP_URL` must be the server's https address. The app never gets your mail passwords or message contents, can't add or remove mailboxes, and can't change your account. In accounts mode, each user's key is sealed into the app's tokens, the same way it is in their browser's cookie. Access ends when you click **Disconnect** in Settings, change your password, sign out everywhere, or don't use the app for 30 days. Unsubscribing still contacts senders, so AI apps are told to confirm senders with you first.
 
 ## Configuration
 

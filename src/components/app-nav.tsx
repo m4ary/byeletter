@@ -22,7 +22,7 @@ export default function AppNav({ accounts }: { accounts: boolean }) {
           <span className="hidden sm:inline">Byeletter</span>
         </Link>
         <nav className="flex min-w-0 items-center overflow-x-auto text-sm sm:gap-1" aria-label="Main">
-          {[...LINKS, ...(accounts ? [{ href: "/settings", label: "Settings" }] : [])].map((l) => (
+          {[...LINKS, { href: "/settings", label: "Settings" }].map((l) => (
             <Link
               key={l.href}
               href={l.href}

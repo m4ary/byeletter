@@ -1,15 +1,6 @@
 import { NextResponse } from "next/server";
-import { Gate } from "@/lib/limits";
-import { count } from "@/lib/metrics";
-import { take } from "@/lib/rate-limit";
+import { markSender, unsubscribeSender } from "@/lib/actions";
 import { requireVault } from "@/lib/session";
-import { clearUnsubscribe, getAccount, getNewsletterMethods, recordUnsubscribe, saveRefreshToken } from "@/lib/store";
-import { unsubscribe } from "@/lib/unsubscribe";
-import type { UnsubscribeOutcome } from "@/lib/types";
-
-/** Unsubscribing makes the server contact others, so it is limited per user and overall. */
-const PER_HOUR = 500;
-const sending = new Gate(20, 200);
 
 /**
  * Body: { accountId, address, action?: "unsubscribe" | "mark-done" | "reset" }.
@@ -24,35 +15,12 @@ export async function POST(request: Request) {
   const address = typeof body?.address === "string" ? body.address : "";
   const action = body?.action ?? "unsubscribe";
 
-  const methods = accountId && address ? getNewsletterMethods(vault, accountId, address) : null;
-  if (!methods) return NextResponse.json({ error: "Newsletter not found" }, { status: 404 });
-
-  if (action === "reset") {
-    clearUnsubscribe(vault, accountId, address);
-    return NextResponse.json({ ok: true });
+  if (action === "reset" || action === "mark-done") {
+    if (!markSender(vault, accountId, address, action)) return NextResponse.json({ error: "Newsletter not found" }, { status: 404 });
+    return NextResponse.json(
+      action === "reset" ? { ok: true } : { status: "done", method: "manual", detail: "Marked as unsubscribed." },
+    );
   }
-
-  let outcome: UnsubscribeOutcome;
-  if (action === "mark-done") {
-    outcome = { status: "done", method: "manual", detail: "Marked as unsubscribed." };
-  } else {
-    if (!take(`unsubscribe:${vault.uid}`, PER_HOUR, 60 * 60 * 1000)) {
-      return NextResponse.json({ error: "Too many at once. Try again in an hour." }, { status: 429 });
-    }
-    try {
-      const account = getAccount(vault, accountId);
-      if (!account) return NextResponse.json({ error: "Mailbox not found" }, { status: 404 });
-      const result = await sending.run(() =>
-        unsubscribe(account, methods, (a, replaces) => saveRefreshToken(vault, accountId, a, replaces)),
-      );
-      if (!result) return NextResponse.json({ error: "The server is busy. Try again in a moment." }, { status: 503 });
-      outcome = result;
-    } catch (err) {
-      outcome = { status: "failed", detail: (err as Error).message };
-    }
-  }
-
-  if (action !== "mark-done") count(`unsubscribe:${outcome.status}`);
-  recordUnsubscribe(vault, accountId, address, outcome);
-  return NextResponse.json(outcome);
+  const result = await unsubscribeSender(vault, accountId, address);
+  return result.ok ? NextResponse.json(result.outcome) : NextResponse.json({ error: result.error }, { status: result.status });
 }

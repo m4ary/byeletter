@@ -16,7 +16,7 @@ import {
 } from "./crypto";
 import { db, scrub, transaction } from "./db";
 import { forgetUserScans } from "./scanner";
-import { deleteAllBoxes, rekeyBoxes } from "./store";
+import { deleteAllBoxes, dropGrants, rekeyBoxes } from "./store";
 
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 256;
@@ -142,12 +142,14 @@ export async function replaceKeys(
   });
   if (!done) return null;
   forgetUserScans(id);
+  dropGrants(id);
   scrub();
   return { vault, version: version + 1, recoveryCode };
 }
 
 export function endSessions(id: string) {
   db().prepare("UPDATE users SET version = version + 1 WHERE id = ?").run(id);
+  dropGrants(id);
 }
 
 /** Remember that one session was signed out, until it would have expired anyway. */
@@ -169,6 +171,7 @@ export function recover(id: string, code: string): Vault | null {
 
 export function deleteUser(id: string) {
   forgetUserScans(id);
+  dropGrants(id);
   transaction(() => {
     deleteAllBoxes(id);
     db().prepare("DELETE FROM users WHERE id = ?").run(id);

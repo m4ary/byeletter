@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE TABLE IF NOT EXISTS boxes (
   user_id TEXT NOT NULL,
-  kind    TEXT NOT NULL,                -- account | newsletters | unsubscribes | kept
+  kind    TEXT NOT NULL,                -- account | newsletters | unsubscribes | kept | grant
   id      TEXT NOT NULL,                -- mailbox id
   box     BLOB NOT NULL,
   PRIMARY KEY (user_id, kind, id)
@@ -45,6 +45,15 @@ CREATE TABLE IF NOT EXISTS scan_jobs (
   depth      INTEGER NOT NULL,
   full       INTEGER NOT NULL,
   queued_at  INTEGER NOT NULL
+);
+
+-- AI apps a user connected (MCP). What the app is called is in an encrypted "grant" box.
+CREATE TABLE IF NOT EXISTS ai_grants (
+  id       TEXT PRIMARY KEY,
+  user_id  TEXT NOT NULL,
+  code     TEXT,                       -- one-time authorization code, until it is exchanged
+  refresh  TEXT,                       -- the only refresh token that still works
+  expires  INTEGER NOT NULL            -- unix seconds; a connection unused this long ends
 );
 
 CREATE TABLE IF NOT EXISTS ended_sessions (

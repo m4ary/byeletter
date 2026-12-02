@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-02
+
+### Added
+- **Connect an AI app (MCP).** Byeletter is now a remote MCP server at `/mcp`, so Claude and other AI apps can list mailboxes, start scans and follow them, list newsletters with their number of emails and latest email (filter, search, sort, paging), unsubscribe from up to 50 senders at once, keep senders, and mark senders unsubscribed. Apps connect with OAuth 2.1 (PKCE, dynamic client registration, rotating refresh tokens) after the user allows them on a consent page. Each user's key is sealed into the app's tokens like in the browser cookie, so data stays encrypted at rest. **Settings → AI apps** shows the connector address and lists connected apps, with Disconnect. Changing the password, signing out everywhere, or 30 days without use also ends a connection. Needs an https `APP_URL`.
+- Sort newsletters by most emails or by latest email.
+- Settings is now also available in single-user mode, for AI apps.
+
+### Changed
+- New logo and icons: a letter flying away. The browser tab shows it instead of the default Next.js icon, and phones get a home screen icon.
+- Sign-in, sign-up, password reset, unlock and admin pages center the logo and title, and the unlock page shows the logo. The privacy and terms pages show the logo in their header.
+
 ## [2.1.0] - 2026-12-02
 
 ### Added

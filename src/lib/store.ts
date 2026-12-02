@@ -16,7 +16,7 @@ import type {
   UnsubscribeOutcome,
 } from "./types";
 
-type Kind = "account" | "newsletters" | "unsubscribes" | "kept";
+type Kind = "account" | "newsletters" | "unsubscribes" | "kept" | "grant";
 type UnsubscribeState = NonNullable<NewsletterRow["unsubscribeState"]>;
 
 interface AccountRecord {
@@ -354,6 +354,29 @@ export function rekeyBoxes(from: Vault, to: Vault) {
       conn.prepare("DELETE FROM boxes WHERE user_id = ? AND kind = ? AND id = ?").run(from.uid, kind, id);
     }
   }
+}
+
+/** An AI app the user connected, kept encrypted. */
+export interface GrantRecord {
+  client: string;
+  redirectHost: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export const saveGrant = (vault: Vault, id: string, record: GrantRecord) => writeBox(vault, "grant", id, record);
+export const readGrant = (vault: Vault, id: string) => tryReadBox<GrantRecord>(vault, "grant", id);
+
+/** End one AI app connection. */
+export function dropGrant(uid: string, id: string) {
+  db().prepare("DELETE FROM ai_grants WHERE id = ? AND user_id = ?").run(id, uid);
+  db().prepare("DELETE FROM boxes WHERE user_id = ? AND kind = 'grant' AND id = ?").run(uid, id);
+}
+
+/** End every AI app connection of a user, e.g. when their key changes or they sign out everywhere. */
+export function dropGrants(uid: string) {
+  db().prepare("DELETE FROM ai_grants WHERE user_id = ?").run(uid);
+  db().prepare("DELETE FROM boxes WHERE user_id = ? AND kind = 'grant'").run(uid);
 }
 
 /** Remove everything a user has saved. Never used for the single-user vault. */

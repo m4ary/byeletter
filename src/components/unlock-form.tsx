@@ -38,10 +38,7 @@ export default function UnlockForm({ next, configured }: { next: string; configu
   }
 
   return (
-    <form
-      onSubmit={onSubmit}
-      className="space-y-4 rounded-xl border border-neutral-200 p-6 shadow-sm dark:border-neutral-800"
-    >
+    <form onSubmit={onSubmit} className="space-y-4">
       <div>
         <label className="mb-1 block text-xs font-medium text-neutral-600 dark:text-neutral-400" htmlFor="admin-password">
           Admin password
@@ -54,7 +51,7 @@ export default function UnlockForm({ next, configured }: { next: string; configu
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
-          className="w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-neutral-100"
+          className="w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-base outline-none sm:text-sm focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-neutral-100"
         />
       </div>
       {error && (

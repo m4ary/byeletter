@@ -61,6 +61,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!unlock|api/unlock|api/oauth/google/callback$|api/oauth/microsoft/callback$|privacy$|terms$|logo.svg$|screenshot.png$|og.png$|robots.txt$|sitemap.xml$|llms.txt$|_next/static|_next/image|favicon.ico).*)",
+    "/((?!unlock|api/unlock|\\.well-known/|oauth/|mcp$|api/oauth/google/callback$|api/oauth/microsoft/callback$|privacy$|terms$|logo.svg$|screenshot.png$|og.png$|robots.txt$|sitemap.xml$|llms.txt$|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png).*)",
   ],
 };
