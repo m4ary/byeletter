@@ -1,8 +1,7 @@
-import { connection } from "next/server";
 import Dashboard from "@/components/dashboard";
 import { getOverview } from "@/lib/overview";
+import { requireVaultPage } from "@/lib/page-auth";
 
 export default async function DashboardPage() {
-  await connection(); // reads the database; never prerender
-  return <Dashboard initial={getOverview()} />;
+  return <Dashboard initial={getOverview(await requireVaultPage())} />;
 }

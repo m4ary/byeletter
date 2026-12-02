@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { MAX_PER_FOLDER } from "@/lib/mail";
 import { scanProgress, startScans } from "@/lib/scanner";
-import { denyUnlessAdmin } from "@/lib/session";
-import { listAccounts } from "@/lib/store";
+import { requireVault } from "@/lib/session";
+import { accountIds } from "@/lib/store";
 
 export async function GET() {
-  const denied = await denyUnlessAdmin();
-  if (denied) return denied;
-  return NextResponse.json({ progress: scanProgress() });
+  const vault = await requireVault();
+  if (vault instanceof NextResponse) return vault;
+  return NextResponse.json({ progress: scanProgress(accountIds(vault.uid)) });
 }
 
 /**
@@ -15,11 +15,11 @@ export async function GET() {
  * scope: "inbox" | "all", limit?: number (newest messages per folder) }.
  */
 export async function POST(request: Request) {
-  const denied = await denyUnlessAdmin();
-  if (denied) return denied;
+  const vault = await requireVault();
+  if (vault instanceof NextResponse) return vault;
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-  const known = new Set(listAccounts().map((a) => a.id));
+  const known = new Set(accountIds(vault.uid));
   const requested = Array.isArray(body.accountIds)
     ? body.accountIds.filter((id): id is string => typeof id === "string" && known.has(id))
     : [...known];
@@ -28,6 +28,6 @@ export async function POST(request: Request) {
 
   if (requested.length === 0) return NextResponse.json({ error: "No mailboxes to scan" }, { status: 400 });
 
-  const queued = startScans(requested, scope, limit);
-  return NextResponse.json({ queued, progress: scanProgress() }, { status: 202 });
+  const queued = startScans(vault, requested, scope, limit);
+  return NextResponse.json({ queued, progress: scanProgress(accountIds(vault.uid)) }, { status: 202 });
 }

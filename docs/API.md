@@ -4,6 +4,8 @@ Everything the web interface does is available over HTTP with JSON, so you can a
 
 ## Authentication
 
+The API is for single-user mode. In [accounts mode](../README.md#accounts-mode) it only works from a signed-in browser, because a server-wide key couldn't open anyone's data.
+
 Set `API_KEY` to a random value of **at least 32 characters** and restart Byeletter:
 
 ```bash
@@ -41,7 +43,7 @@ curl -X POST "$BYELETTER/api/accounts" \
   -d '{"email": "me@gmail.com", "password": "your-app-password", "label": "Personal"}'
 ```
 
-Signing in with Google needs a browser, so it can't be done with the API key alone. Mailboxes added that way work with every other endpoint and have `"auth": "google"`.
+Signing in with Google or Microsoft needs a browser, so it can't be done with the API key alone. Mailboxes added that way work with every other endpoint and have `"auth": "google"` or `"microsoft"`.
 
 For any other server:
 

@@ -1,14 +1,21 @@
 import type { ReactNode } from "react";
 
 /** When the privacy policy and terms last changed. Update it whenever either page's meaning changes. */
-const LAST_UPDATED = "2 December 2026";
+export const LEGAL_UPDATED = "2026-12-02";
+
+const shown = new Date(`${LEGAL_UPDATED}T00:00:00Z`).toLocaleDateString("en-GB", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
 
 export function LegalPage({ title, children }: { title: string; children: ReactNode }) {
   return (
     <article className="space-y-8">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        <p className="mt-1 text-sm text-neutral-500">Last updated {LAST_UPDATED}</p>
+        <p className="mt-1 text-sm text-neutral-500">Last updated <time dateTime={LEGAL_UPDATED}>{shown}</time></p>
       </header>
       {children}
     </article>

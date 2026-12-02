@@ -21,11 +21,20 @@ export function isValidApiKey(authorization: string | null): boolean {
 }
 
 export interface SessionData {
-  /** Set once the ADMIN_PASSWORD has been entered on /unlock */
+  /** Single-user mode: set once the ADMIN_PASSWORD has been entered on /unlock */
   admin?: boolean;
+  /** Accounts mode: the signed-in user, the session version they signed in with, their data key (base64), and the session's own id */
+  uid?: string;
+  v?: number;
+  k?: string;
+  s?: string;
 }
 
-export const SESSION_COOKIE = "byeletter_session";
+/** With HTTPS, accounts mode uses the __Host- prefix: other sites on the same domain can't set that cookie. */
+export function sessionCookie(): string {
+  return accountsEnabled() && cookieSecure() ? "__Host-byeletter_session" : "byeletter_session";
+}
+
 export const SESSION_TTL_SECONDS = 60 * 60 * 8;
 
 export function adminPassword(): string | undefined {
@@ -51,7 +60,37 @@ export function sessionPassword(): string {
   return fallbackSecret;
 }
 
+/** Origin of APP_URL, e.g. https://byeletter.example.com, or null if it isn't a valid http(s) URL. */
+export function appOrigin(): string | null {
+  const appUrl = process.env.APP_URL?.trim();
+  if (!appUrl || !URL.canParse(appUrl)) return null;
+  const { origin, protocol } = new URL(appUrl);
+  return protocol === "https:" || protocol === "http:" ? origin : null;
+}
+
+/** Passwords and keys must not cross a network in the clear, so only this machine may do without HTTPS. */
+function secureOrigin(): boolean {
+  const origin = appOrigin();
+  return Boolean(origin && (origin.startsWith("https:") || new URL(origin).hostname === "localhost"));
+}
+
+/**
+ * Accounts mode: people sign up with their email and get their own encrypted data. On when
+ * RESEND_API_KEY, MAIL_FROM, an https APP_URL and a SESSION_SECRET of 32+ characters are all set.
+ * Otherwise Byeletter runs in single-user mode behind ADMIN_PASSWORD.
+ */
+export function accountsEnabled(): boolean {
+  return Boolean(
+    process.env.RESEND_API_KEY?.trim() &&
+      process.env.MAIL_FROM?.trim() &&
+      secureOrigin() &&
+      (process.env.SESSION_SECRET?.length ?? 0) >= 32,
+  );
+}
+
 export function cookieSecure(): boolean {
+  // Accounts mode is only used on APP_URL, so its scheme decides.
+  if (accountsEnabled()) return appOrigin()!.startsWith("https:");
   if (process.env.COOKIE_SECURE) return process.env.COOKIE_SECURE === "true";
   return process.env.NODE_ENV === "production";
 }

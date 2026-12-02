@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
-import { PROVIDERS } from "@/lib/providers";
-import { denyUnlessAdmin } from "@/lib/session";
+import { accountsEnabled } from "@/lib/auth-config";
+import { availableProviders } from "@/lib/providers";
+import { requireVault } from "@/lib/session";
 
 /** Provider presets for `providerId` when adding a mailbox through the API. */
 export async function GET() {
-  const denied = await denyUnlessAdmin();
-  if (denied) return denied;
+  const vault = await requireVault();
+  if (vault instanceof NextResponse) return vault;
 
   return NextResponse.json({
-    providers: PROVIDERS.map((p) => ({
+    providers: availableProviders(accountsEnabled()).map((p) => ({
       id: p.id,
       name: p.name,
       domains: p.domains,

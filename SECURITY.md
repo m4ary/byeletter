@@ -16,9 +16,9 @@ Reports are handled on a best-effort basis. There's no guaranteed response time 
 
 Examples of what's in scope:
 
-- getting past the `ADMIN_PASSWORD` login or the `API_KEY` check;
+- getting past the `ADMIN_PASSWORD` login, or into another user's account or data in accounts mode or the `API_KEY` check;
 - reading or decrypting saved mailbox credentials without the secret;
 - making the server connect to internal network addresses through unsubscribe links;
 - cross-site scripting or request forgery in the web interface.
 
-Out of scope: problems that need someone who is already signed in as admin, or who has access to the server, the database volume or the environment variables.
+Out of scope: problems that need someone who is already signed in as admin, or who can change the running software. In accounts mode, reading users' stored data with only the database, backups and environment variables is **in** scope.

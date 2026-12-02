@@ -1,10 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { ExternalLink, LegalPage, Section } from "@/components/legal";
+import { accountsEnabled, appOrigin } from "@/lib/auth-config";
 
-export const metadata: Metadata = { title: "Terms of Service · Byeletter" };
+export async function generateMetadata(): Promise<Metadata> {
+  await connection(); // depends on environment variables; never prerender
+  return {
+    title: "Terms of Service · Byeletter",
+    description: "The terms for using Byeletter to find newsletters in your mailboxes and unsubscribe from them.",
+    ...(accountsEnabled() && {
+      alternates: { canonical: `${appOrigin()}/terms` },
+      robots: { index: true, follow: true },
+    }),
+  };
+}
 
-export default function TermsPage() {
+export default async function TermsPage() {
+  await connection(); // depends on environment variables; never prerender
+  const accounts = accountsEnabled();
   return (
     <LegalPage title="Terms of Service">
       <Section title="Agreement">
@@ -28,10 +42,23 @@ export default function TermsPage() {
         <ul>
           <li>Connect only mailboxes that are yours or that you have permission to use.</li>
           <li>Follow the law and your email provider&rsquo;s terms.</li>
-          <li>Keep the admin password, API key and mailbox credentials secret.</li>
+          <li>
+            {accounts
+              ? "Keep your password and recovery code safe and secret. Use your own email address."
+              : "Keep the admin password, API key and mailbox credentials secret."}
+          </li>
           <li>Don&rsquo;t use Byeletter to send spam, attack other systems or get into someone else&rsquo;s account.</li>
         </ul>
       </Section>
+
+      {accounts && (
+        <Section title="Your password and recovery code">
+          <p>
+            Your data is locked with your password and recovery code, and nobody else has them. If you lose both, your data
+            is gone and neither the operator nor the developers can recover it. You accept that risk by using Byeletter.
+          </p>
+        </Section>
+      )}
 
       <Section title="Acting for you">
         <p>
@@ -51,7 +78,7 @@ export default function TermsPage() {
       <Section title="Other services">
         <p>
           Your email provider and the senders you contact have their own terms and privacy policies. Byeletter isn&rsquo;t
-          affiliated with or endorsed by Google or any other email provider.
+          affiliated with or endorsed by Google, Microsoft or any other email provider.
         </p>
       </Section>
 
@@ -80,7 +107,7 @@ export default function TermsPage() {
 
       <Section title="Ending use, changes and contact">
         <p>
-          You can stop at any time by removing your mailboxes. The operator may change, restrict or shut down this
+          {accounts ? "You can delete your account at any time under Settings." : "You can stop at any time by removing your mailboxes."} The operator may change, restrict or shut down this
           installation, and may update these terms; changes appear on this page with a new date. For questions, contact the
           operator.
         </p>

@@ -1,3 +1,5 @@
+export type OAuthProvider = "google" | "microsoft";
+
 export type Protocol = "imap" | "pop3";
 
 export interface ServerConfig {
@@ -15,8 +17,8 @@ export interface MailAccount {
   username: string;
   /** Set unless the account signs in with OAuth */
   password?: string;
-  /** Set for accounts added with "Sign in with Google" */
-  oauth?: { provider: "google"; refreshToken: string };
+  /** Set for accounts added by signing in with the mail provider */
+  oauth?: { provider: OAuthProvider; refreshToken: string };
   incoming: ServerConfig;
   smtp?: ServerConfig;
   /** Accept self-signed certificates (e.g. Proton Mail Bridge on localhost). */
@@ -61,7 +63,7 @@ export interface AccountSummary {
   protocol: Protocol;
   hasSmtp: boolean;
   /** How Byeletter signs in to the mailbox */
-  auth: "password" | "google";
+  auth: "password" | OAuthProvider;
   createdAt: string;
   lastScanAt: string | null;
   lastScanScope: ScanScope | null;

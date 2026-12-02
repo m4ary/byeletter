@@ -1,8 +1,7 @@
-import { connection } from "next/server";
 import Mailboxes from "@/components/mailboxes";
 import { getOverview } from "@/lib/overview";
+import { requireVaultPage } from "@/lib/page-auth";
 
 export default async function MailboxesPage() {
-  await connection(); // reads the database; never prerender
-  return <Mailboxes initial={getOverview()} />;
+  return <Mailboxes initial={getOverview(await requireVaultPage())} />;
 }

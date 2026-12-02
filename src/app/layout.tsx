@@ -16,6 +16,8 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Byeletter",
   description: "Find the newsletters in your inbox and unsubscribe in one click.",
+  // Pages meant for search engines say so themselves.
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

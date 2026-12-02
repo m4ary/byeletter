@@ -1,6 +1,9 @@
 import "server-only";
 import nodemailer from "nodemailer";
-import { accessTokenFor, forgetAccessToken, GoogleAuthError } from "./google-oauth";
+import { accountsEnabled } from "./auth-config";
+import { SEND_DEADLINE_MS, withDeadline } from "./limits";
+import { dialTarget } from "./net-guard";
+import { accessTokenFor, forgetAccessToken, refusedError, type SaveTokens } from "./oauth";
 import { safePost } from "./safe-fetch";
 import type { MailAccount, UnsubscribeMethods, UnsubscribeOutcome } from "./types";
 
@@ -34,35 +37,46 @@ async function oneClick(url: string): Promise<UnsubscribeOutcome> {
   throw new Error(`Sender responded with HTTP ${res.status}`);
 }
 
-async function sendMailto(account: MailAccount, mailto: string): Promise<UnsubscribeOutcome> {
+async function sendMailto(account: MailAccount, mailto: string, save?: SaveTokens): Promise<UnsubscribeOutcome> {
   if (!account.smtp) throw new Error("No SMTP server configured");
   const target = parseMailto(mailto);
   if (!target) throw new Error("Invalid mailto address");
 
-  const access = await accessTokenFor(account);
+  const server = await dialTarget(account.smtp, "smtp");
+  const access = await accessTokenFor(account, save);
   const transport = nodemailer.createTransport({
-    host: account.smtp.host,
+    host: server.host,
     port: account.smtp.port,
     secure: account.smtp.secure,
     auth: access
       ? { type: "OAuth2", user: account.username, accessToken: access.token }
       : { user: account.username, pass: account.password },
     connectionTimeout: 20_000,
-    tls: account.allowSelfSigned ? { rejectUnauthorized: false } : undefined,
+    greetingTimeout: 20_000,
+    socketTimeout: 30_000,
+    // Without this, a server that doesn't ask for a login would be used without one.
+    forceAuth: true,
+    // Never send a sign-in token unencrypted, nor any login where strangers pick the server.
+    requireTLS: accountsEnabled() || Boolean(access) || undefined,
+    tls: {
+      ...(server.servername && { servername: server.servername }),
+      ...(account.allowSelfSigned && { rejectUnauthorized: false }),
+    },
   });
   try {
-    await transport.sendMail({
+    const message = {
       from: account.email,
       to: target.to,
       subject: target.subject.slice(0, 200),
       text: target.body.slice(0, 1000),
-    });
+    };
+    await withDeadline(transport.sendMail(message), SEND_DEADLINE_MS, () => transport.close());
   } catch (err) {
     if (!access || (err as { code?: string }).code !== "EAUTH") throw err;
     forgetAccessToken(account);
     // A cached token can be revoked before it expires; try once more with a new one.
-    if (access.fromCache) return sendMailto(account, mailto);
-    throw new GoogleAuthError("Gmail refused the Google sign-in. Reconnect this mailbox with Google.");
+    if (access.fromCache) return sendMailto(account, mailto, save);
+    throw refusedError(account);
   }
   return { status: "done", method: "mailto", detail: `Unsubscribe email sent to ${target.to}.` };
 }
@@ -76,6 +90,7 @@ async function sendMailto(account: MailAccount, mailto: string): Promise<Unsubsc
 export async function unsubscribe(
   account: MailAccount,
   methods: UnsubscribeMethods,
+  save?: SaveTokens,
 ): Promise<UnsubscribeOutcome> {
   const errors: string[] = [];
   const httpsUrl = methods.urls.find((u) => u.toLowerCase().startsWith("https://"));
@@ -91,7 +106,7 @@ export async function unsubscribe(
   if (account.smtp) {
     for (const mailto of methods.mailtos) {
       try {
-        return await sendMailto(account, mailto);
+        return await sendMailto(account, mailto, save);
       } catch (err) {
         errors.push(`Email: ${(err as Error).message}`);
       }
@@ -106,7 +121,7 @@ export async function unsubscribe(
       status: "manual",
       url: manualUrl,
       detail: errors.length
-        ? `${errors.join(" · ")}. Finish unsubscribing ${where}.`
+        ? `${errors.join(" · ").replace(/\.$/, "")}. Finish unsubscribing ${where}.`
         : `Finish unsubscribing ${where}.`,
     };
   }

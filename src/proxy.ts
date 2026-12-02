@@ -1,46 +1,66 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { unsealData } from "iron-session";
 import {
+  accountsEnabled,
+  appOrigin,
   isValidApiKey,
   sessionPassword,
-  SESSION_COOKIE,
+  sessionCookie,
   SESSION_TTL_SECONDS,
   type SessionData,
 } from "@/lib/auth-config";
 
+/** Public in accounts mode. The admin page and the /api/auth and /api/admin routes do their own checks. */
+const ACCOUNT_PAGES = new Set(["/welcome", "/signin", "/signup", "/signup/finish", "/forgot", "/reset", "/admin"]);
+
+async function readSession(request: NextRequest): Promise<SessionData> {
+  const sealed = request.cookies.get(sessionCookie())?.value;
+  if (!sealed) return {};
+  return unsealData<SessionData>(sealed, { password: sessionPassword(), ttl: SESSION_TTL_SECONDS }).catch(() => ({}));
+}
+
 /**
- * Everything except the unlock page/API, the Google sign-in callback (which checks its own cookie,
- * see lib/google-flow.ts), the privacy policy and terms, and static assets requires the admin password.
- * API routes also accept `Authorization: Bearer <API_KEY>`.
+ * A first check that turns away anyone who isn't signed in (accounts mode) or hasn't entered the
+ * admin password (single-user mode). Pages and routes check again and find out whose data to use.
+ * The mail provider callbacks check their own cookie (see lib/oauth-flow.ts). The privacy policy,
+ * terms, landing page images and static assets are public.
  */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  const accounts = accountsEnabled();
+  const isApi = pathname.startsWith("/api/");
+
+  if (accounts && (ACCOUNT_PAGES.has(pathname) || pathname.startsWith("/api/auth/") || pathname.startsWith("/api/admin/"))) return NextResponse.next();
+
+  // Cookies are sent from any site on the same domain, so in accounts mode changes need our own origin.
+  if (accounts && isApi && !["GET", "HEAD"].includes(request.method) && request.headers.get("origin") !== appOrigin()) {
+    return NextResponse.json({ error: `Open Byeletter at ${appOrigin()}.` }, { status: 403 });
+  }
 
   const authorization = request.headers.get("authorization");
-  if (pathname.startsWith("/api/") && authorization) {
-    return isValidApiKey(authorization)
+  if (isApi && authorization) {
+    return !accounts && isValidApiKey(authorization)
       ? NextResponse.next()
       : NextResponse.json({ error: "Invalid API key" }, { status: 401 });
   }
 
-  const sealed = request.cookies.get(SESSION_COOKIE)?.value;
-  if (sealed) {
-    const session = await unsealData<SessionData>(sealed, {
-      password: sessionPassword(),
-      ttl: SESSION_TTL_SECONDS,
-    }).catch(() => ({}) as SessionData);
-    if (session.admin) return NextResponse.next();
-  }
+  const session = await readSession(request);
+  if (accounts ? session.uid && session.k : session.admin) return NextResponse.next();
 
-  if (pathname.startsWith("/api/")) {
-    return NextResponse.json({ error: "Locked" }, { status: 401 });
-  }
+  if (isApi) return NextResponse.json({ error: accounts ? "Signed out" : "Locked" }, { status: 401 });
+
   const url = request.nextUrl.clone();
-  url.pathname = "/unlock";
-  url.search = pathname === "/" ? "" : `?next=${encodeURIComponent(pathname + search)}`;
+  if (accounts && pathname === "/") {
+    url.pathname = "/welcome";
+    return NextResponse.rewrite(url);
+  }
+  url.pathname = accounts ? "/signin" : "/unlock";
+  url.search = accounts || pathname === "/" ? "" : `?next=${encodeURIComponent(pathname + search)}`;
   return NextResponse.redirect(url);
 }
 
 export const config = {
-  matcher: ["/((?!unlock|api/unlock|api/oauth/google/callback$|privacy$|terms$|_next/static|_next/image|favicon.ico).*)"],
+  matcher: [
+    "/((?!unlock|api/unlock|api/oauth/google/callback$|api/oauth/microsoft/callback$|privacy$|terms$|logo.svg$|screenshot.png$|og.png$|robots.txt$|sitemap.xml$|llms.txt$|_next/static|_next/image|favicon.ico).*)",
+  ],
 };

@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
-import { adminPassword } from "@/lib/auth-config";
+import { accountsEnabled, adminPassword } from "@/lib/auth-config";
 import { checkAdminPassword, getSession } from "@/lib/session";
-import { refundAttempt, rememberDevice, takeAttempt, unlockBucket } from "@/lib/unlock-limit";
+import { OWNER } from "@/lib/crypto";
+import { passwordBucket, refundAttempt, rememberDevice, takeAttempt } from "@/lib/password-limit";
 
 export async function POST(request: Request) {
+  if (accountsEnabled()) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (!adminPassword()) {
     return NextResponse.json(
       { error: "ADMIN_PASSWORD is not set on the server. Set it and restart the app." },
@@ -11,7 +13,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const bucket = await unlockBucket();
+  const { bucket } = await passwordBucket(OWNER);
   const body = (await request.json().catch(() => null)) as { password?: unknown } | null;
   const password = typeof body?.password === "string" ? body.password : "";
 
@@ -28,6 +30,6 @@ export async function POST(request: Request) {
   const session = await getSession();
   session.admin = true;
   await session.save();
-  await rememberDevice(bucket);
+  await rememberDevice(OWNER);
   return NextResponse.json({ ok: true });
 }

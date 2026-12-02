@@ -52,14 +52,23 @@ src/lib/scanner.ts       Background scan queue with live progress
 src/lib/newsletters.ts   Header parsing (List-Unsubscribe, List-Id, …), Message-ID dedupe, grouping by sender
 src/lib/db.ts            SQLite (node:sqlite) connection and schema
 src/lib/store.ts         Mailboxes, scan results and unsubscribe history
-src/lib/crypto.ts        AES-256-GCM encryption for saved credentials
-src/lib/google-oauth.ts  Google sign-in, token renewal and the in-memory access token cache
-src/lib/google-flow.ts   Cookie that carries a Google sign-in from start to callback
+src/lib/crypto.ts        Vaults: per-user keys, encrypted boxes, password and recovery wrapping
+src/lib/oauth.ts         Google and Microsoft sign-in, token renewal and the access token cache
+src/lib/oauth-flow.ts    Cookie that carries a provider sign-in from start to callback
+src/lib/users.ts         Accounts mode: users, passwords and recovery codes
+src/lib/tokens.ts        Sealed tokens for emailed links
+src/lib/mailer.ts        Emails through Resend
+src/lib/net-guard.ts     Which addresses and ports the server may connect to
 src/lib/unsubscribe.ts   One-click POST, mailto via SMTP (nodemailer), manual fallback
 src/lib/safe-fetch.ts    HTTP POST that refuses private and local addresses
 src/lib/session.ts       Encrypted cookie session and admin password check
-src/lib/unlock-limit.ts  Limit on wrong admin passwords
-src/proxy.ts             Locks every route behind the admin password
+src/lib/password-limit.ts Limit on wrong passwords
+src/lib/rate-limit.ts    In-memory counters
+src/lib/client-limit.ts  Optional limits per client address
+src/lib/metrics.ts       Anonymous daily totals for the admin page
+src/lib/site.ts          Facts shown on the landing page, in structured data and llms.txt
+src/lib/limits.ts        Bounds on mail servers and users, deadlines
+src/proxy.ts             Locks every route behind the admin password or a user's session
 src/app/unlock           Admin login page
 src/app/(app)            Dashboard, Mailboxes and Add mailbox pages
 src/app/(legal)          Public privacy policy and terms; keep them true when data handling changes

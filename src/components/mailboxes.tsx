@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { getProvider } from "@/lib/providers";
 import type { AccountSummary, Overview } from "@/lib/types";
-import { startGoogleSignIn } from "./google-sign-in";
+import { OAUTH_NAMES, startOAuth } from "./oauth-sign-in";
 import ScanControls from "./scan-controls";
 import ScanStatus from "./scan-status";
 import { Alert, card, PageHeader, primaryButton, secondaryButton, timeAgo } from "./ui";
@@ -26,6 +26,7 @@ function MailboxCard({
   const [renaming, setRenaming] = useState(false);
   const [label, setLabel] = useState(account.label);
   const [reconnectError, setReconnectError] = useState<string | null>(null);
+  const signInWith = account.auth === "password" ? undefined : account.auth;
   const provider = getProvider(account.providerId)?.name ?? "Custom server";
 
   async function saveLabel() {
@@ -46,9 +47,9 @@ function MailboxCard({
   }
 
   return (
-    <article className={`${card} flex flex-col gap-4 p-5`}>
+    <article className={`${card} flex min-w-0 flex-col gap-4 p-5`}>
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           {renaming ? (
             <input
               autoFocus
@@ -60,7 +61,7 @@ function MailboxCard({
               className="w-full rounded border border-neutral-300 bg-transparent px-2 py-0.5 font-semibold dark:border-neutral-700"
             />
           ) : (
-            <button onClick={() => setRenaming(true)} className="truncate text-left font-semibold hover:underline" title="Rename">
+            <button onClick={() => setRenaming(true)} className="block max-w-full truncate text-left font-semibold hover:underline" title="Rename">
               {account.label}
             </button>
           )}
@@ -68,10 +69,10 @@ function MailboxCard({
           <p className="mt-1 text-xs text-neutral-400">
             {provider} · {account.protocol.toUpperCase()}
             {account.hasSmtp ? " · SMTP" : ""}
-            {account.auth === "google" ? " · Google sign-in" : ""}
+            {account.auth !== "password" ? ` · ${OAUTH_NAMES[account.auth]} sign-in` : ""}
           </p>
         </div>
-        <button onClick={remove} className="text-xs text-neutral-400 hover:text-red-600" aria-label={`Remove ${account.email}`}>
+        <button onClick={remove} className="-m-2 shrink-0 p-2 text-xs text-neutral-400 hover:text-red-600" aria-label={`Remove ${account.email}`}>
           Remove
         </button>
       </div>
@@ -104,14 +105,14 @@ function MailboxCard({
         account.lastError && <p className="text-xs text-red-600 dark:text-red-400">Last scan failed: {account.lastError}</p>
       )}
 
-      {!busy && account.auth === "google" && account.lastError && (
+      {!busy && signInWith && account.lastError && (
         <button
           onClick={() =>
-            startGoogleSignIn({ accountId: account.id }).catch((err: Error) => setReconnectError(err.message))
+            startOAuth(signInWith, { accountId: account.id }).catch((err: Error) => setReconnectError(err.message))
           }
           className={secondaryButton}
         >
-          Reconnect with Google
+          Reconnect with {OAUTH_NAMES[signInWith]}
         </button>
       )}
       {reconnectError && <p className="text-xs text-red-600 dark:text-red-400">{reconnectError}</p>}
@@ -168,7 +169,7 @@ export default function Mailboxes({ initial }: { initial: Overview }) {
           .
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {accounts.map((a) => (
             <MailboxCard
               key={a.id}

@@ -19,6 +19,7 @@ ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0 \
     DATA_DIR=/app/data \
+    UV_THREADPOOL_SIZE=16 \
     NODE_OPTIONS=--disable-warning=ExperimentalWarning
 
 RUN addgroup -S -g 1001 nodejs && adduser -S -u 1001 -G nodejs nextjs \
@@ -34,6 +35,6 @@ EXPOSE 3000
 VOLUME ["/app/data"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -q -O /dev/null http://127.0.0.1:3000/unlock || exit 1
+  CMD wget -q -O /dev/null http://127.0.0.1:3000/privacy || exit 1
 
 CMD ["node", "server.js"]

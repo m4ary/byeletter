@@ -7,8 +7,8 @@ services:
     ports:
       - "${PORT:-3000}:3000"
     environment:
-      # Required: password for the app's own login page.
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env or your shell}
+      # Password for the app's own login page. In accounts mode it opens /admin instead (12+ characters).
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       # Recommended: 32+ random characters (openssl rand -hex 32). Also encrypts saved
       # mailbox passwords, so keep it stable or you'll need to re-add your mailboxes.
       SESSION_SECRET: ${SESSION_SECRET:-}
@@ -16,10 +16,19 @@ services:
       API_KEY: ${API_KEY:-}
       # Set to "true" when served over HTTPS (e.g. behind a reverse proxy).
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
-      # Optional: "Sign in with Google" for Gmail. All three are needed; see the README.
+      # Address you open Byeletter on. Needed for accounts mode and for Google and Microsoft sign-in.
+      APP_URL: ${APP_URL:-}
+      # Optional: accounts mode, where people sign up with their email. See the README.
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      # Optional: header in which a trusted proxy puts the client address, e.g. CF-Connecting-IP.
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
+      # Optional: "Sign in with Google" for Gmail and "Sign in with Microsoft" for Outlook. See the README.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-      APP_URL: ${APP_URL:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      MICROSOFT_TENANT: ${MICROSOFT_TENANT:-common}
     volumes:
       # Mailboxes (credentials encrypted) and scan results.
       - byeletter-data:/app/data
@@ -27,7 +36,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/unlock"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/privacy"]
       interval: 30s
       timeout: 5s
       start_period: 10s

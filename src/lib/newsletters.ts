@@ -1,3 +1,4 @@
+import { MAX_NEWSLETTERS } from "./limits";
 import { simpleParser, type AddressObject } from "mailparser";
 import type { Newsletter, UnsubscribeMethods } from "./types";
 
@@ -12,6 +13,13 @@ export const WANTED_HEADERS = [
   "precedence",
   "message-id",
 ];
+
+// Headers come from anyone, and what is kept is read on every page view.
+const MAX_LINK = 2_000;
+const MAX_LINKS = 10;
+const MAX_TEXT = 300;
+const MAX_FOLDERS_KEPT = 50;
+const clip = (text: string) => text.slice(0, MAX_TEXT);
 
 export interface ParsedMessage {
   messageId?: string;
@@ -31,6 +39,7 @@ export function parseListUnsubscribe(value: string): { urls: string[]; mailtos: 
   const entries = value.match(/<[^>]+>/g) ?? [];
   for (const raw of entries) {
     const entry = raw.slice(1, -1).replace(/\s+/g, "");
+    if (entry.length > MAX_LINK || urls.length + mailtos.length >= MAX_LINKS) continue;
     if (/^https?:\/\//i.test(entry)) urls.push(entry);
     else if (/^mailto:/i.test(entry)) mailtos.push(entry);
   }
@@ -73,19 +82,19 @@ export async function parseHeaderBlock(raw: string | Buffer, folder = "INBOX"): 
 
   const from = (parsed.from as AddressObject | undefined)?.value?.[0];
   const address = (from?.address ?? "").toLowerCase();
-  if (!address) return null;
+  if (!address || address.length > 320) return null;
 
   const listIdRaw = rawHeader("list-id");
   const listId = listIdRaw.match(/<([^>]+)>/)?.[1] ?? (listIdRaw || undefined);
 
   return {
-    messageId: parsed.messageId,
-    folder,
+    messageId: parsed.messageId && clip(parsed.messageId),
+    folder: clip(folder),
     address,
-    name: from?.name || address,
-    subject: parsed.subject ?? headerText(parsed.headers, "subject"),
+    name: clip(from?.name || address),
+    subject: clip(parsed.subject ?? headerText(parsed.headers, "subject")),
     date: parsed.date ?? null,
-    listId,
+    listId: listId && clip(listId),
     unsubscribe: {
       urls,
       mailtos,
@@ -106,7 +115,7 @@ export function groupNewsletters(messages: ParsedMessage[]): Newsletter[] {
     if (msg.messageId) {
       if (seen.has(msg.messageId)) {
         const group = groups.get(msg.address);
-        if (group && !group.folders.includes(msg.folder)) group.folders.push(msg.folder);
+        if (group && group.folders.length < MAX_FOLDERS_KEPT && !group.folders.includes(msg.folder)) group.folders.push(msg.folder);
         continue;
       }
       seen.add(msg.messageId);
@@ -128,7 +137,7 @@ export function groupNewsletters(messages: ParsedMessage[]): Newsletter[] {
       continue;
     }
     existing.count += 1;
-    if (!existing.folders.includes(msg.folder)) existing.folders.push(msg.folder);
+    if (existing.folders.length < MAX_FOLDERS_KEPT && !existing.folders.includes(msg.folder)) existing.folders.push(msg.folder);
     if (ts >= existing._ts) {
       existing._ts = ts;
       existing.name = msg.name;
@@ -141,6 +150,7 @@ export function groupNewsletters(messages: ParsedMessage[]): Newsletter[] {
 
   return [...groups.values()]
     .sort((a, b) => b.count - a.count || b._ts - a._ts)
+    .slice(0, MAX_NEWSLETTERS)
     .map((group) => {
       const { _ts, ...rest } = group;
       void _ts;

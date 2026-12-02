@@ -123,6 +123,11 @@ export const PROVIDERS: Provider[] = [
   },
 ];
 
+/** Presets on this installation. With several users, ones that need the server's own network are left out. */
+export function availableProviders(accountsMode: boolean): Provider[] {
+  return accountsMode ? PROVIDERS.filter((p) => p.id !== "proton") : PROVIDERS;
+}
+
 export function getProvider(id: string): Provider | undefined {
   return PROVIDERS.find((p) => p.id === id);
 }

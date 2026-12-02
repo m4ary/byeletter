@@ -1,4 +1,7 @@
-import { detectProvider, getProvider } from "./providers";
+import { accountsEnabled } from "./auth-config";
+import { normalizeEmail } from "./crypto";
+import { refuseServer } from "./net-guard";
+import { availableProviders, detectProvider } from "./providers";
 import type { MailAccount, Protocol, ServerConfig } from "./types";
 
 function parseServer(value: unknown): ServerConfig | undefined {
@@ -21,10 +24,13 @@ export function parseAccountInput(
   // Without a providerId (e.g. API calls), pick the preset from the email domain.
   const providerId =
     typeof body.providerId === "string" ? body.providerId : (detectProvider(email)?.id ?? "custom");
-  const provider = getProvider(providerId);
+  const provider = availableProviders(accountsEnabled()).find((p) => p.id === providerId);
   const label = typeof body.label === "string" ? body.label.trim().slice(0, 80) : undefined;
 
   if (!email || !password) return { error: "Email and password are required." };
+  if (accountsEnabled() && (!normalizeEmail(email) || username.length > 320 || password.length > 1000)) {
+    return { error: "Enter a valid email address and password." };
+  }
   if (!provider) return { error: `Unknown provider "${providerId}". See GET /api/providers.` };
 
   const isCustom = provider.id === "custom";
@@ -41,6 +47,9 @@ export function parseAccountInput(
     };
   }
 
+  const refusal = refuseServer(incoming, protocol) ?? (smtp ? refuseServer(smtp, "smtp") : null);
+  if (refusal) return { error: refusal };
+
   return {
     label: label || undefined,
     account: {
@@ -51,7 +60,7 @@ export function parseAccountInput(
       password,
       incoming,
       smtp,
-      allowSelfSigned: isCustom ? Boolean(body.allowSelfSigned) : provider.allowSelfSigned,
+      allowSelfSigned: isCustom ? !accountsEnabled() && Boolean(body.allowSelfSigned) : provider.allowSelfSigned,
     },
   };
 }

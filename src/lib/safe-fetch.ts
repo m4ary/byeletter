@@ -3,42 +3,14 @@ import { lookup as dnsLookup, type LookupAddress } from "node:dns";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
+import { accountsEnabled } from "./auth-config";
+import { isPrivateAddress } from "./net-guard";
 
 /**
  * Unsubscribe URLs come from untrusted email headers, so the server must not
  * be tricked into calling internal addresses. Every resolved IP is checked at
  * connect time (via a custom `lookup`), which also defeats DNS rebinding.
  */
-function isPrivateAddress(ip: string): boolean {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split(".").map(Number);
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 198 && (b === 18 || b === 19)) ||
-      a >= 224
-    );
-  }
-  const v6 = ip.toLowerCase();
-  if (v6.startsWith("::ffff:")) return isPrivateAddress(v6.slice(7));
-  return (
-    v6 === "::" ||
-    v6 === "::1" ||
-    v6.startsWith("fc") ||
-    v6.startsWith("fd") ||
-    v6.startsWith("fe8") ||
-    v6.startsWith("fe9") ||
-    v6.startsWith("fea") ||
-    v6.startsWith("feb") ||
-    v6.startsWith("ff")
-  );
-}
-
 const safeLookup: net.LookupFunction = (hostname, options, callback) => {
   dnsLookup(hostname, { ...options, all: true }, (err, addresses) => {
     if (err) return callback(err, "", 0);
@@ -68,6 +40,9 @@ export function safePost(rawUrl: string, body: string, timeoutMs = 15_000): Prom
   }
   const mod = url.protocol === "https:" ? https : http;
 
+  // Only the usual ports where strangers decide what is unsubscribed from.
+  if (accountsEnabled() && url.port) return Promise.reject(new Error("Only the usual web ports are allowed"));
+
   return new Promise((resolve, reject) => {
     const req = mod.request(
       url,
@@ -82,11 +57,15 @@ export function safePost(rawUrl: string, body: string, timeoutMs = 15_000): Prom
         },
       },
       (res) => {
-        res.resume();
         resolve({ status: res.statusCode ?? 0, location: res.headers.location });
+        // The answer is only the status; the body could be endless.
+        res.destroy();
       },
     );
     req.on("timeout", () => req.destroy(new Error("Request timed out")));
+    // `timeout` only counts idle time, so a server that drips bytes needs an overall limit too.
+    const deadline = setTimeout(() => req.destroy(new Error("Request timed out")), timeoutMs);
+    req.on("close", () => clearTimeout(deadline));
     req.on("error", reject);
     req.end(body);
   });

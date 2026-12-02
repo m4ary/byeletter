@@ -3,43 +3,40 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+/**
+ * Everything about a mailbox is an encrypted box (see crypto.ts). Outside the boxes the database
+ * only holds random ids, the kind of each box, and what's needed to sign a user in.
+ */
 const SCHEMA = `
-CREATE TABLE IF NOT EXISTS accounts (
-  id            TEXT PRIMARY KEY,
-  label         TEXT NOT NULL,
-  email         TEXT NOT NULL,
-  provider_id   TEXT NOT NULL,
-  protocol      TEXT NOT NULL,
-  secret        TEXT NOT NULL,          -- encrypted MailAccount JSON
-  created_at    TEXT NOT NULL,
-  last_scan_at  TEXT,
-  last_scan_scope TEXT,
-  last_scan_scanned INTEGER,
-  last_error    TEXT
+CREATE TABLE IF NOT EXISTS users (
+  id           TEXT PRIMARY KEY,
+  email_hash   TEXT NOT NULL UNIQUE,    -- keyed hash; the address itself is only in email_box
+  email_box    BLOB NOT NULL,
+  salt         BLOB NOT NULL,
+  key_check    TEXT NOT NULL,           -- fingerprint of the current data key
+  key_box      BLOB NOT NULL,           -- data key, wrapped by the password
+  recovery_box BLOB NOT NULL,           -- data key, wrapped by the recovery code
+  version      INTEGER NOT NULL         -- raised to end every session and reset link
 );
 
-CREATE TABLE IF NOT EXISTS newsletters (
-  account_id     TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  address        TEXT NOT NULL,
-  name           TEXT NOT NULL,
-  list_id        TEXT,
-  count          INTEGER NOT NULL,
-  latest_subject TEXT NOT NULL,
-  latest_date    TEXT,
-  unsubscribe    TEXT NOT NULL,         -- UnsubscribeMethods JSON
-  folders        TEXT NOT NULL,         -- string[] JSON
-  PRIMARY KEY (account_id, address)
+CREATE TABLE IF NOT EXISTS boxes (
+  user_id TEXT NOT NULL,
+  kind    TEXT NOT NULL,                -- account | newsletters | unsubscribes
+  id      TEXT NOT NULL,                -- mailbox id
+  box     BLOB NOT NULL,
+  PRIMARY KEY (user_id, kind, id)
 );
 
-CREATE TABLE IF NOT EXISTS unsubscribes (
-  account_id  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  address     TEXT NOT NULL,
-  status      TEXT NOT NULL,            -- done | manual | failed
-  method      TEXT,
-  detail      TEXT,
-  url         TEXT,
-  updated_at  TEXT NOT NULL,
-  PRIMARY KEY (account_id, address)
+CREATE TABLE IF NOT EXISTS daily_counts (
+  day   TEXT NOT NULL,
+  name  TEXT NOT NULL,
+  count INTEGER NOT NULL,
+  PRIMARY KEY (day, name)
+);
+
+CREATE TABLE IF NOT EXISTS ended_sessions (
+  id      TEXT PRIMARY KEY,
+  expires INTEGER NOT NULL
 );
 `;
 
@@ -52,7 +49,8 @@ export function db(): DatabaseSync {
     const dir = path.resolve(/* turbopackIgnore: true */ process.cwd(), process.env.DATA_DIR || "data");
     mkdirSync(dir, { recursive: true });
     const conn = new DatabaseSync(path.join(dir, "byeletter.db"));
-    conn.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+    // secure_delete overwrites removed data instead of only unlinking it.
+    conn.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;");
     conn.exec(SCHEMA);
     globalForDb.byeletterDb = conn;
   }
@@ -70,4 +68,9 @@ export function transaction<T>(fn: () => T): T {
     conn.exec("ROLLBACK");
     throw err;
   }
+}
+
+/** Empty the write-ahead log, which otherwise keeps old copies of removed data for a while. */
+export function scrub() {
+  db().exec("PRAGMA wal_checkpoint(TRUNCATE)");
 }

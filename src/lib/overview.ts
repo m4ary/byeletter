@@ -1,15 +1,16 @@
 import "server-only";
+import type { Vault } from "./crypto";
 import { scanProgress } from "./scanner";
 import { listAccounts, listNewsletters } from "./store";
 import type { Overview } from "./types";
 
 /** Everything the dashboard needs in one read. */
-export function getOverview(): Overview {
-  const accounts = listAccounts();
-  const newsletters = listNewsletters();
+export function getOverview(vault: Vault): Overview {
+  const accounts = listAccounts(vault);
+  const newsletters = listNewsletters(vault, accounts);
   return {
     accounts,
-    progress: scanProgress(),
+    progress: scanProgress(accounts.map((a) => a.id)),
     newsletters,
     stats: {
       mailboxes: accounts.length,

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { adminPassword } from "@/lib/auth-config";
+import { accountsEnabled, adminPassword } from "@/lib/auth-config";
 import { isAdmin } from "@/lib/session";
 import UnlockForm from "@/components/unlock-form";
 
@@ -10,6 +10,7 @@ function safeNext(value: string | string[] | undefined): string {
 
 export default async function UnlockPage({ searchParams }: PageProps<"/unlock">) {
   const next = safeNext((await searchParams).next);
+  if (accountsEnabled()) redirect("/signin");
   if (await isAdmin()) redirect(next);
 
   return (

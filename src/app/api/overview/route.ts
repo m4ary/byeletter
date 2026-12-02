@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { getOverview } from "@/lib/overview";
-import { denyUnlessAdmin } from "@/lib/session";
+import { requireVault } from "@/lib/session";
 
 export async function GET() {
-  const denied = await denyUnlessAdmin();
-  if (denied) return denied;
-  return NextResponse.json(getOverview());
+  const vault = await requireVault();
+  if (vault instanceof NextResponse) return vault;
+  return NextResponse.json(getOverview(vault));
 }

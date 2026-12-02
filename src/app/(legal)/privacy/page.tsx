@@ -1,9 +1,23 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { ExternalLink, LegalPage, Section } from "@/components/legal";
+import { accountsEnabled, appOrigin } from "@/lib/auth-config";
 
-export const metadata: Metadata = { title: "Privacy Policy · Byeletter" };
+export async function generateMetadata(): Promise<Metadata> {
+  await connection(); // depends on environment variables; never prerender
+  return {
+    title: "Privacy Policy · Byeletter",
+    description: "What Byeletter reads and stores, how your data is encrypted with your own key, and who it is shared with.",
+    ...(accountsEnabled() && {
+      alternates: { canonical: `${appOrigin()}/privacy` },
+      robots: { index: true, follow: true },
+    }),
+  };
+}
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  await connection(); // depends on environment variables; never prerender
+  const accounts = accountsEnabled();
   return (
     <LegalPage title="Privacy Policy">
       <Section title="Who this covers">
@@ -29,12 +43,19 @@ export default function PrivacyPage() {
       <Section title="What it stores">
         <p>Everything is kept in a database on the operator&rsquo;s server:</p>
         <ul>
+          {accounts && (
+            <li>
+              <strong>Your account:</strong> a keyed hash of your email address, to find your account when you sign in; the
+              address itself, encrypted with your key; and your key, locked by your password and by your recovery code. The
+              password and the recovery code are not stored.
+            </li>
+          )}
           <li>
             <strong>Mailboxes:</strong> email address, name, server settings, and the date and result of the last scan.
           </li>
           <li>
-            <strong>Credentials:</strong> the mailbox password or Google refresh token, encrypted with AES-256-GCM.
-            Google access tokens are kept in memory only.
+            <strong>Credentials:</strong> the mailbox password, or the refresh token from Google or Microsoft. Access tokens are
+            kept in memory only.
           </li>
           <li>
             <strong>Newsletters:</strong> for each sender, the name, address, list ID, number of messages, latest subject
@@ -45,18 +66,50 @@ export default function PrivacyPage() {
           </li>
         </ul>
         <p>
-          Wrong password attempts are counted in memory, without IP addresses, to block guessing. The operator&rsquo;s server
-          or reverse proxy may keep its own logs.
+          {accounts
+            ? "Mailboxes, credentials, newsletters and history are encrypted with AES-256-GCM using your own key. The operator can see how many mailboxes an account has and roughly how much data, but not what is in it."
+            : "Mailboxes, credentials, newsletters and history are encrypted with AES-256-GCM using a key derived from the server's secret."}
+        </p>
+        <p>
+          Wrong passwords and requests for emails are counted in memory to block abuse{accounts && ", using a shortened hash of your email or network address"}. The operator&rsquo;s server or reverse proxy may keep its own logs.
         </p>
       </Section>
+
+      {accounts && (
+        <Section title="What the operator can and can't see">
+          <p>
+            Your key is created when you sign up and can only be opened with your password or recovery code. The stored
+            data, backups and server secrets aren&rsquo;t enough to read it, for the operator or the developers.
+          </p>
+          <p>
+            To work for you, the server has to hold your password for a moment when you sign in, and your key, mailbox
+            login and message headers while it handles your requests and scans. Your key is otherwise kept in your
+            browser&rsquo;s encrypted cookie, not on the server. Someone who changed the running software could capture
+            data at those moments, so you still need to trust whoever runs this installation.
+            The same goes for any service the operator puts in front of it, such as a content delivery network: it carries
+            your traffic, including your password, and could read it.
+          </p>
+        </Section>
+      )}
 
       <Section title="How it is used">
         <p>
           Only to show you the newsletters in your mailboxes and unsubscribe you when you ask. It isn&rsquo;t used for
-          advertising or profiling, isn&rsquo;t sold, and isn&rsquo;t used to train AI models. Byeletter has no analytics
-          or telemetry.
+          advertising or profiling, isn&rsquo;t sold, and isn&rsquo;t used to train AI models. {accounts
+            ? "There is no third-party analytics."
+            : "Byeletter has no analytics or telemetry."}
         </p>
       </Section>
+
+      {accounts && (
+        <Section title="Counting visits and use">
+          <p>
+            The operator sees daily totals, such as landing page views, the kind of site visitors came from, new accounts,
+            mailboxes added, scans and unsubscribes. Each is only a number per day. No cookie, IP address, user or time is
+            recorded with it, so nobody can be identified. The totals are kept for 400 days.
+          </p>
+        </Section>
+      )}
 
       <Section title="Who it is shared with">
         <ul>
@@ -64,17 +117,26 @@ export default function PrivacyPage() {
             <strong>Your mail provider,</strong> to sign in, read headers and send unsubscribe emails.
           </li>
           <li>
-            <strong>Google,</strong> to sign in and renew access, if you use Sign in with Google.
+            <strong>Google or Microsoft,</strong> to sign in and renew access, if you connect a mailbox that way.
           </li>
+          {accounts && (
+            <li>
+              <strong><ExternalLink href="https://resend.com/legal/privacy-policy">Resend</ExternalLink>,</strong> which
+              delivers our emails: your address and the message confirming it, resetting your password, or telling you
+              about a security change. Resend keeps its own delivery records.
+            </li>
+          )}
           <li>
             <strong>Newsletter senders,</strong> when you unsubscribe. A one-click request shows them the unsubscribe link
             and the server&rsquo;s IP address. An unsubscribe email comes from your own address. If you open a link
             yourself, the sender&rsquo;s site sees your browser.
           </li>
         </ul>
-        <p>
-          Anyone with this installation&rsquo;s admin password or API key can see every mailbox&rsquo;s results in it.
-        </p>
+        {!accounts && (
+          <p>
+            Anyone with this installation&rsquo;s admin password or API key can see every mailbox&rsquo;s results in it.
+          </p>
+        )}
       </Section>
 
       <Section title="Google user data">
@@ -93,18 +155,26 @@ export default function PrivacyPage() {
         </p>
       </Section>
 
+      <Section title="Microsoft user data">
+        <p>
+          If you add Outlook with Sign in with Microsoft, Byeletter asks for your basic profile and email address, to
+          identify the mailbox, and for IMAP access, SMTP sending and staying connected. It uses them only to read headers
+          and to send the unsubscribe emails you ask for.
+        </p>
+      </Section>
+
       <Section title="Cookies">
         <p>Byeletter sets only the cookies it needs to work. They are encrypted and can&rsquo;t be read by scripts:</p>
         <ul>
           <li>
-            <code>byeletter_session</code> keeps the app unlocked for up to 8 hours.
+            <code>byeletter_session</code> keeps you signed in for up to 8 hours{accounts && ", and carries your key"}.
           </li>
           <li>
-            <code>byeletter_device</code> remembers for up to 180 days that this browser has unlocked the app, so that other
-            people&rsquo;s wrong guesses don&rsquo;t lock you out. It holds a random ID and doesn&rsquo;t unlock anything.
+            <code>byeletter_device</code> remembers for up to 180 days that you have signed in on this browser, so that other
+            people&rsquo;s wrong guesses don&rsquo;t lock you out. It doesn&rsquo;t unlock anything.
           </li>
           <li>
-            <code>byeletter_google</code> completes a Google sign-in and lasts up to 10 minutes.
+            <code>byeletter_oauth</code> completes a Google or Microsoft sign-in and lasts up to 10 minutes{accounts && ". Until then it carries your key"}.
           </li>
         </ul>
       </Section>
@@ -115,16 +185,27 @@ export default function PrivacyPage() {
           from the database; copies may remain in the operator&rsquo;s backups. A new scan replaces that mailbox&rsquo;s
           newsletter results.
         </p>
+        {accounts && (
+          <p>
+            You can delete your account and everything in it under Settings. If you lose both your password and your
+            recovery code, your data can&rsquo;t be opened by anyone; resetting your password then erases it. Changing your password or recovery code encrypts your data with a new key;
+            older backups can still be opened with the old password or code.
+          </p>
+        )}
         <p>
           Removing a mailbox doesn&rsquo;t revoke access at your provider. For Google, remove Byeletter from{" "}
           <ExternalLink href="https://myaccount.google.com/connections">your account&rsquo;s connections</ExternalLink>.
-          For other providers, delete the app password.
+          For Microsoft, use{" "}
+          <ExternalLink href="https://account.live.com/consent/Manage">your account&rsquo;s app permissions</ExternalLink>{" "}
+          (or{" "}
+          <ExternalLink href="https://myapps.microsoft.com">My Apps</ExternalLink> for work accounts). For other providers,
+          delete the app password.
         </p>
       </Section>
 
       <Section title="Security">
         <p>
-          The app is locked behind an admin password. No system is perfectly secure, and the operator is responsible for the
+          {accounts ? "Every account is protected by its own password." : "The app is locked behind an admin password."} No system is perfectly secure, and the operator is responsible for the
           server, its secrets, HTTPS and backups.
         </p>
       </Section>

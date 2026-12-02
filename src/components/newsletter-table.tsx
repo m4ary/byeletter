@@ -97,7 +97,7 @@ export default function NewsletterTable({
         {showMailbox && (
           <select
             aria-label="Mailbox"
-            className={selectClass}
+            className={`${selectClass} min-w-0 max-w-full`}
             value={accountFilter}
             onChange={(e) => setAccountFilter(e.target.value)}
           >
@@ -177,7 +177,7 @@ export default function NewsletterTable({
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate font-medium">{n.name}</span>
+                      <span className="min-w-0 truncate font-medium">{n.name}</span>
                       <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                         {n.count} {n.count === 1 ? "email" : "emails"}
                       </span>
@@ -194,12 +194,12 @@ export default function NewsletterTable({
                     </p>
                     <div className="mt-1 flex flex-wrap gap-1.5 text-xs">
                       {showMailbox && (
-                        <span className="rounded bg-violet-50 px-1.5 py-0.5 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300">
+                        <span className="max-w-full truncate rounded bg-violet-50 px-1.5 py-0.5 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300">
                           {n.accountLabel}
                         </span>
                       )}
                       {extraFolders.map((f) => (
-                        <span key={f} className="rounded bg-neutral-100 px-1.5 py-0.5 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">
+                        <span key={f} className="max-w-full truncate rounded bg-neutral-100 px-1.5 py-0.5 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">
                           {f}
                         </span>
                       ))}
@@ -227,7 +227,7 @@ export default function NewsletterTable({
                             await run(n, "reset");
                             await onChanged();
                           }}
-                          className="text-xs text-neutral-500 hover:underline"
+                          className="-m-2 p-2 text-xs text-neutral-500 hover:underline"
                         >
                           Undo
                         </button>

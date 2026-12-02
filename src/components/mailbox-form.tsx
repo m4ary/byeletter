@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { startGoogleSignIn } from "./google-sign-in";
+import { OAUTH_NAMES, startOAuth } from "./oauth-sign-in";
 import { secondaryButton } from "./ui";
 import type { Provider } from "@/lib/providers";
-import type { Protocol, ServerConfig } from "@/lib/types";
+import type { OAuthProvider, Protocol, ServerConfig } from "@/lib/types";
 
 const inputClass =
   "w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-neutral-100";
@@ -62,7 +62,17 @@ const DEFAULT_PORTS: Record<Protocol, ServerConfig> = {
   pop3: { host: "", port: 995, secure: true },
 };
 
-export default function MailboxForm({ providers, googleSignIn }: { providers: Provider[]; googleSignIn: boolean }) {
+export default function MailboxForm({
+  providers,
+  oauth,
+  allowInsecure,
+}: {
+  providers: Provider[];
+  /** Presets that can be added by signing in at the provider */
+  oauth: Record<string, OAuthProvider>;
+  /** Self-signed certificates are only offered in single-user mode */
+  allowInsecure: boolean;
+}) {
   const router = useRouter();
   const [label, setLabel] = useState("");
   const [email, setEmail] = useState("");
@@ -78,6 +88,7 @@ export default function MailboxForm({ providers, googleSignIn }: { providers: Pr
   const [loading, setLoading] = useState(false);
 
   const provider = providers.find((p) => p.id === providerId) ?? providers[providers.length - 1];
+  const signInWith = oauth[provider.id] as OAuthProvider | undefined;
   const isCustom = provider.id === "custom";
   const supports = (p: Protocol) => isCustom || Boolean(provider[p]);
 
@@ -135,11 +146,11 @@ export default function MailboxForm({ providers, googleSignIn }: { providers: Pr
     }
   }
 
-  async function onGoogleSignIn() {
+  async function onSignIn(with_: OAuthProvider) {
     setLoading(true);
     setError(null);
     try {
-      await startGoogleSignIn({ label: label || undefined, email: email || undefined });
+      await startOAuth(with_, { label: label || undefined, email: email || undefined });
     } catch (err) {
       setError((err as Error).message);
       setLoading(false);
@@ -226,15 +237,15 @@ export default function MailboxForm({ providers, googleSignIn }: { providers: Pr
         </div>
       </div>
 
-      {googleSignIn && provider.id === "gmail" && (
+      {signInWith && (
         <div className="space-y-3">
           <button
             type="button"
-            onClick={onGoogleSignIn}
+            onClick={() => onSignIn(signInWith)}
             disabled={loading}
             className={`${secondaryButton} w-full py-2 font-medium`}
           >
-            Sign in with Google
+            Sign in with {OAUTH_NAMES[signInWith]}
           </button>
           <p className="text-center text-xs text-neutral-500">Uses IMAP. Or add it with an app password:</p>
         </div>
@@ -267,14 +278,16 @@ export default function MailboxForm({ providers, googleSignIn }: { providers: Pr
             onChange={setIncoming}
           />
           <ServerFields label="SMTP server — for mailto unsubscribes" value={smtp} onChange={setSmtp} optional />
-          <label className="flex items-center gap-2 text-xs">
-            <input
-              type="checkbox"
-              checked={allowSelfSigned}
-              onChange={(e) => setAllowSelfSigned(e.target.checked)}
-            />
-            Allow self-signed certificates
-          </label>
+          {allowInsecure && (
+            <label className="flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={allowSelfSigned}
+                onChange={(e) => setAllowSelfSigned(e.target.checked)}
+              />
+              Allow self-signed certificates
+            </label>
+          )}
         </div>
       )}
 

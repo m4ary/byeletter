@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-02
+
+### Added
+- **Accounts mode** (`RESEND_API_KEY`, `MAIL_FROM`): a landing page, email sign-up with verification, sign-in, password reset and settings. Every user's data is encrypted with their own key, which only their password or recovery code opens.
+- Admin page in accounts mode (`/admin`): users, mailboxes, landing page views and other daily totals, counted without cookies or identifying anyone.
+- Landing page metadata, structured data, sitemap, `robots.txt`, `llms.txt` and share image.
+- "Sign in with Microsoft" for Outlook and Microsoft 365 (`MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT`).
+
+### Changed
+- All mailbox data is now stored encrypted, including addresses, newsletters and history. Existing data is converted the first time you unlock. **Back up first: older versions can't read the converted data.** A mailbox whose credentials can't be decrypted is left as it was.
+- Phone and tablet layouts.
+- The Compose health check uses `/privacy`.
+
+### Security
+- Security headers, including a Content Security Policy. The image optimization endpoint is turned off.
+- A mail server can no longer stall scans forever, or make the server use unlimited memory.
+- Updated nodemailer, mailparser and other dependencies; `npm audit` reports no known vulnerabilities.
+- One-click unsubscribes refuse more kinds of non-public IPv6 address, including IPv4-mapped ones.
+
 ## [1.4.0] - 2026-12-02
 
 ### Added
