@@ -1,6 +1,6 @@
 {
   "name": "byeletter",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "private": true,
   "license": "MIT",
   "description": "Self-hosted dashboard to find newsletters in your IMAP/POP3 mailboxes and unsubscribe in one click",
