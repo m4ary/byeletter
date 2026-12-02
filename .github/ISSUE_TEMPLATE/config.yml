@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/m4ary/byeletter/security/advisories/new
+    about: Please report vulnerabilities privately, not in a public issue.
+  - name: Use Byeletter online
+    url: https://byeletter.enqood.com
+    about: Try it without installing anything.

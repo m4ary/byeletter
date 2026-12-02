@@ -6,7 +6,14 @@
 
 <p align="center">
   Find every newsletter in all your mailboxes and unsubscribe in one click.<br>
-  Self-hosted, works with any IMAP or POP3 account, and your mail never leaves your server.
+  Works with Gmail, Outlook and any IMAP or POP3 account. Reads message headers only, never your emails.
+</p>
+
+<p align="center">
+  <a href="https://byeletter.enqood.com"><strong>Use it online</strong></a> ·
+  <a href="#quick-start">Self-host with Docker</a> ·
+  <a href="docs/API.md">API</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 <p align="center">
@@ -22,7 +29,7 @@
 
 ## Features
 
-- **All your mailboxes in one place.** Add as many IMAP or POP3 accounts as you like. Presets cover Gmail, Outlook/Hotmail, Yahoo, iCloud, AOL, Zoho, Yandex, GMX, Mail.com, Fastmail and Proton Mail Bridge, and any other server works with custom settings.
+- **All your mailboxes in one place.** Add as many accounts as you like. Gmail and Outlook connect with **Sign in with Google** or **Sign in with Microsoft**, no app password needed. Presets cover Gmail, Outlook/Hotmail, Yahoo, iCloud, AOL, Zoho, Yandex, GMX, Mail.com, Fastmail and Proton Mail Bridge, and any other server works with custom settings.
 - **One dashboard.** See totals and a single newsletter list across every mailbox. Filter it by mailbox, status or search text.
 - **Scan everything, or one mailbox deeply.** Scan all mailboxes together or one at a time, the inbox or every folder, reading the newest 100–5,000 messages per folder. Scans run in the background with live progress, and keep going if you close the browser.
 - **Only new mail on the next scan.** After the first scan, IMAP and Outlook mailboxes read only mail that arrived since, and add it to the results. Tick **Full rescan** to read everything again.
@@ -35,7 +42,7 @@
   3. **Manual**: a link to finish on the sender's site, then **Mark done**.
 - **Bulk actions and history.** Select many senders and unsubscribe from them together. Results are saved, so you can come back later or undo.
 - **For you or for many.** Run it for yourself behind one password, or let people [sign up](#accounts-mode), each with their own encrypted data.
-- **Private by design.** A password protects the whole app. Everything is stored encrypted, and there's no telemetry.
+- **Private by design.** Only headers are read, never message bodies or attachments. Everything is stored encrypted (in accounts mode, with each user's own key), and there's no telemetry.
 
 ## Quick start
 
@@ -202,7 +209,7 @@ Found a vulnerability? Please report it privately (best effort, no guarantees); 
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to run Byeletter locally (Node.js 22.13 or newer), the project layout, and how releases work.
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to run Byeletter locally (Node.js 22.13 or newer), the project layout, and how releases work. Please follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Disclaimer
 
