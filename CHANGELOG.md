@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-02
+
+### Added
+- **Scans read only new mail after the first one.** IMAP mailboxes remember each folder's message numbers and Outlook remembers the newest message's time, so the next scan with the same scope (at the same depth or less) reads only what arrived since and adds it to the results. **Full rescan** reads everything again. POP3 still reads the newest messages each time.
+- **Scans survive restarts.** Waiting and running scans are kept in the database (mailbox, scope and depth only) and start again when their owner next opens Byeletter. The key needed to save results stays in memory only, so a scan can't restart before then. Scans nobody comes back for are dropped after 7 days.
+- **Keep list.** Mark senders you want to stay subscribed to. They leave the "To review" list and can't be picked for bulk unsubscribe. `POST /api/keep` does the same over the API.
+- **`BYELETTER_MODE`** (`accounts`, `single` or `auto`, default `auto`). With `accounts`, the server refuses to start and lists what's missing when a setting accounts mode needs isn't set, instead of falling back to single-user mode. `single` keeps single-user mode even when those settings are present. `auto` behaves as before. The mode in use is logged at startup.
+- Scan progress shows how many messages there are to read ("1,200 of 2,500"), with a bar that fills, and what the scan covers. Before a scan starts, a line says what it will read.
+
+### Changed
+- The scan controls show the settings of the scan in progress and, on each mailbox, those of its last scan, instead of resetting after a reload.
+
+### Fixed
+- An IMAP scan that reached the 50,000-message limit part way through a folder failed with "The server sent more messages than requested".
+
 ## [2.0.0] - 2026-12-02
 
 ### Changed

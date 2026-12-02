@@ -71,7 +71,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/oauth/[p
       const created = createAccount(vault, account, flow.label);
       if ("error" in created) return fail(created.error, 409);
       count(`mailbox:added:${flow.provider}`);
-      startScans(vault, [created.id], "inbox", 500);
+      startScans(vault, [created.id], { scope: "inbox", limit: 500 });
     }
     return page(existing ? "Mailbox reconnected." : "Mailbox added.", {
       status: 200,

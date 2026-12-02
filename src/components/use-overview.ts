@@ -34,12 +34,12 @@ export function useOverview(initial: Overview) {
   }, [active, refresh]);
 
   const scan = useCallback(
-    async (accountIds: string[] | undefined, scope: ScanScope, limit: number) => {
+    async (accountIds: string[] | undefined, scope: ScanScope, limit: number, full = false) => {
       setError(null);
       const res = await fetch("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accountIds, scope, limit }),
+        body: JSON.stringify({ accountIds, scope, limit, full }),
       });
       if (!res.ok) setError((await res.json().catch(() => null))?.error ?? "Could not start scan");
       await refresh();

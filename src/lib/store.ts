@@ -2,18 +2,21 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { decryptLegacy, keyCheck, openBox, ownerVault, OWNER, sealBox, type Vault } from "./crypto";
 import { db, scrub, transaction } from "./db";
-import { MAX_MAILBOXES } from "./limits";
+import { MAX_MAILBOXES, MAX_NEWSLETTERS } from "./limits";
+import { mergeNewsletters } from "./newsletters";
 import type {
   AccountSummary,
   MailAccount,
   Newsletter,
   NewsletterRow,
+  ScanCursor,
+  ScanKind,
   ScanScope,
   UnsubscribeMethods,
   UnsubscribeOutcome,
 } from "./types";
 
-type Kind = "account" | "newsletters" | "unsubscribes";
+type Kind = "account" | "newsletters" | "unsubscribes" | "kept";
 type UnsubscribeState = NonNullable<NewsletterRow["unsubscribeState"]>;
 
 interface AccountRecord {
@@ -23,6 +26,10 @@ interface AccountRecord {
   lastScanAt: string | null;
   lastScanScope: ScanScope | null;
   lastScanScanned: number | null;
+  /** Added in 2.1; missing on older records */
+  lastScanLimit?: number | null;
+  lastScanKind?: ScanKind | null;
+  cursor?: ScanCursor | null;
   lastError: string | null;
 }
 
@@ -64,6 +71,7 @@ export function accountIds(uid: string): string[] {
 const newslettersOf = (vault: Vault, id: string) => tryReadBox<Newsletter[]>(vault, "newsletters", id) ?? [];
 const unsubscribesOf = (vault: Vault, id: string) =>
   tryReadBox<Record<string, UnsubscribeState>>(vault, "unsubscribes", id) ?? {};
+const keptOf = (vault: Vault, id: string) => new Set(tryReadBox<string[]>(vault, "kept", id) ?? []);
 
 export function listAccounts(vault: Vault): AccountSummary[] {
   return accountIds(vault.uid)
@@ -81,20 +89,31 @@ export function listAccounts(vault: Vault): AccountSummary[] {
         lastScanAt: record?.lastScanAt ?? null,
         lastScanScope: record?.lastScanScope ?? null,
         lastScanScanned: record?.lastScanScanned ?? null,
+        lastScanLimit: record?.lastScanLimit ?? null,
+        lastScanKind: record?.lastScanKind ?? null,
+        cursor: record?.cursor ? { scope: record.cursor.scope, limit: record.cursor.limit } : null,
         lastError: record ? record.lastError : UNREADABLE,
         newsletterCount: newslettersOf(vault, id).length,
         unsubscribedCount: Object.values(unsubscribesOf(vault, id)).filter((u) => u.status === "done").length,
+        keptCount: keptOf(vault, id).size,
       };
     })
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 export function getAccount(vault: Vault, id: string): MailAccount | null {
+  return getScanState(vault, id)?.credentials ?? null;
+}
+
+/** A mailbox's sign-in and where its last scan stopped. */
+export function getScanState(vault: Vault, id: string): { credentials: MailAccount; cursor: ScanCursor | null } | null {
+  let record: AccountRecord | null;
   try {
-    return readBox<AccountRecord>(vault, "account", id)?.credentials ?? null;
+    record = readBox<AccountRecord>(vault, "account", id);
   } catch {
     throw new Error(UNREADABLE);
   }
+  return record && { credentials: record.credentials, cursor: record.cursor ?? null };
 }
 
 /** Why this mailbox can't be added, or null. */
@@ -127,6 +146,9 @@ export function createAccount(
     lastScanAt: null,
     lastScanScope: null,
     lastScanScanned: null,
+    lastScanLimit: null,
+    lastScanKind: null,
+    cursor: null,
     lastError: null,
   };
   return writeBox(vault, "account", id, record) ? { id } : { error: "You have been signed out. Sign in and try again." };
@@ -160,18 +182,24 @@ export function deleteAccount(vault: Vault, id: string) {
   scrub();
 }
 
+/**
+ * Save what a scan found. A scan of new mail only adds to the saved results; a full scan replaces
+ * them. Read and written without awaiting, so nothing saved in between is lost.
+ */
 export function saveScanResult(
   vault: Vault,
   accountId: string,
-  scope: ScanScope,
-  scanned: number,
-  newsletters: Newsletter[],
+  scan: { scope: ScanScope; limit: number; kind: ScanKind; scanned: number; newsletters: Newsletter[]; cursor: ScanCursor | null },
 ) {
   transaction(() => {
+    const newsletters = scan.kind === "new" ? mergeNewsletters(newslettersOf(vault, accountId), scan.newsletters) : scan.newsletters;
     const saved = updateAccount(vault, accountId, {
       lastScanAt: new Date().toISOString(),
-      lastScanScope: scope,
-      lastScanScanned: scanned,
+      lastScanScope: scan.scope,
+      lastScanScanned: scan.scanned,
+      lastScanLimit: scan.limit,
+      lastScanKind: scan.kind,
+      cursor: scan.cursor,
       lastError: null,
     });
     if (saved) writeBox(vault, "newsletters", accountId, newsletters);
@@ -186,10 +214,12 @@ export function listNewsletters(vault: Vault, accounts = listAccounts(vault)): N
   return accounts
     .flatMap((account) => {
       const unsubscribes = unsubscribesOf(vault, account.id);
+      const kept = keptOf(vault, account.id);
       return newslettersOf(vault, account.id).map((n) => ({
         ...n,
         accountId: account.id,
         accountLabel: account.label,
+        kept: kept.has(n.address),
         unsubscribeState: Object.hasOwn(unsubscribes, n.address) ? unsubscribes[n.address] : null,
       }));
     })
@@ -212,6 +242,17 @@ export function recordUnsubscribe(vault: Vault, accountId: string, address: stri
     if (!tryReadBox(vault, "account", accountId)) return;
     const all = Object.entries(unsubscribesOf(vault, accountId)).filter(([a]) => a !== address);
     writeBox(vault, "unsubscribes", accountId, Object.fromEntries([...all, [address, state]]));
+  });
+}
+
+/** Mark a sender as one to stay subscribed to, or undo that. */
+export function setKept(vault: Vault, accountId: string, address: string, keep: boolean) {
+  transaction(() => {
+    if (!tryReadBox(vault, "account", accountId)) return;
+    const kept = keptOf(vault, accountId);
+    if (keep && kept.size < MAX_NEWSLETTERS) kept.add(address);
+    else kept.delete(address);
+    writeBox(vault, "kept", accountId, [...kept]);
   });
 }
 

@@ -102,10 +102,11 @@ Errors look like `{ "error": "message" }`.
 | `GET /api/accounts` | | All mailboxes, with newsletter counts and last scan details. Passwords are never returned |
 | `PATCH /api/accounts/{id}` | `{ "label": "New name" }` | Rename a mailbox |
 | `DELETE /api/accounts/{id}` | | Remove a mailbox with its saved credentials and results |
-| `POST /api/scan` | `{ "accountIds": ["…"], "scope": "inbox" \| "all", "limit": 500 }` | Start background scans. Omit `accountIds` to scan every mailbox. `limit` is the newest messages per folder (1–5000). Returns `202` |
-| `GET /api/scan` | | Live progress of running scans, by mailbox id |
+| `POST /api/scan` | `{ "accountIds": ["…"], "scope": "inbox" \| "all", "limit": 500, "full": false }` | Start background scans. Omit `accountIds` to scan every mailbox. `limit` is the newest messages per folder (1–5000). A mailbox scanned before with the same `scope` and at least this `limit` reads only mail that arrived since, and adds it to the saved results; `"full": true` reads the newest messages again and replaces them. POP3 always reads the newest. Returns `202` |
+| `GET /api/scan` | | Live progress of running scans, by mailbox id: `state`, `scope`, `limit`, `kind` (`"new"` or `"full"`), `scanned` and, when known, `expected` |
 | `GET /api/overview` | | Mailboxes, scan progress, every newsletter found and totals |
 | `POST /api/unsubscribe` | `{ "accountId": "…", "address": "news@example.com", "action": "unsubscribe" }` | Unsubscribe from a sender found by a scan. `action` can also be `mark-done` or `reset` |
+| `POST /api/keep` | `{ "accountId": "…", "address": "news@example.com", "keep": true }` | Mark a sender as one you want to stay subscribed to (`"keep": false` undoes it). Kept senders show `"kept": true` in the overview |
 
 ### Example: add a mailbox, scan all folders, list newsletters
 

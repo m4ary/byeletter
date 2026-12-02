@@ -157,3 +157,30 @@ export function groupNewsletters(messages: ParsedMessage[]): Newsletter[] {
       return rest;
     });
 }
+
+/**
+ * Add the newsletters found in mail that arrived since the last scan to what that scan found.
+ * Counts add up; the newer message decides the name, subject and unsubscribe method.
+ */
+export function mergeNewsletters(saved: Newsletter[], found: Newsletter[]): Newsletter[] {
+  const merged = new Map(saved.map((n) => [n.address, { ...n, folders: [...n.folders] }]));
+  for (const n of found) {
+    const old = merged.get(n.address);
+    if (!old) {
+      merged.set(n.address, n);
+      continue;
+    }
+    old.count += n.count;
+    for (const f of n.folders) if (old.folders.length < MAX_FOLDERS_KEPT && !old.folders.includes(f)) old.folders.push(f);
+    if ((n.latestDate ?? "") >= (old.latestDate ?? "")) {
+      old.name = n.name;
+      old.listId = n.listId ?? old.listId;
+      old.latestSubject = n.latestSubject;
+      old.latestDate = n.latestDate ?? old.latestDate;
+      old.unsubscribe = n.unsubscribe;
+    }
+  }
+  return [...merged.values()]
+    .sort((a, b) => b.count - a.count || (b.latestDate ?? "").localeCompare(a.latestDate ?? ""))
+    .slice(0, MAX_NEWSLETTERS);
+}

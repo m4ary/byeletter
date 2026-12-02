@@ -74,18 +74,47 @@ function secureOrigin(): boolean {
   return Boolean(origin && (origin.startsWith("https:") || new URL(origin).hostname === "localhost"));
 }
 
+export type Mode = "accounts" | "single" | "auto";
+
+/** BYELETTER_MODE, or null if it is set to something else. Unset means "auto". */
+export function configuredMode(): Mode | null {
+  const value = (process.env.BYELETTER_MODE ?? "").trim().toLowerCase() || "auto";
+  return value === "accounts" || value === "single" || value === "auto" ? value : null;
+}
+
+/** What accounts mode is missing, in words an operator can act on. Empty when it can run. */
+function accountsMissing(): string[] {
+  const missing: string[] = [];
+  if (!process.env.RESEND_API_KEY?.trim()) missing.push("RESEND_API_KEY is not set");
+  if (!process.env.MAIL_FROM?.trim()) missing.push("MAIL_FROM is not set");
+  if (!appOrigin()) missing.push("APP_URL is not set to a valid http(s) address");
+  else if (!secureOrigin()) missing.push("APP_URL must use https (http is only allowed for localhost)");
+  if ((process.env.SESSION_SECRET?.length ?? 0) < 32) missing.push("SESSION_SECRET must be at least 32 characters");
+  return missing;
+}
+
+/** Reasons the server must not start with this configuration. Empty when it can. */
+export function startupProblems(): string[] {
+  const mode = configuredMode();
+  if (!mode) return [`BYELETTER_MODE must be "accounts", "single" or "auto", not "${process.env.BYELETTER_MODE}"`];
+  return mode === "accounts" ? accountsMissing().map((m) => `BYELETTER_MODE=accounts, but ${m}`) : [];
+}
+
 /**
- * Accounts mode: people sign up with their email and get their own encrypted data. On when
- * RESEND_API_KEY, MAIL_FROM, an https APP_URL and a SESSION_SECRET of 32+ characters are all set.
- * Otherwise Byeletter runs in single-user mode behind ADMIN_PASSWORD.
+ * Accounts mode: people sign up with their email and get their own encrypted data. It needs
+ * RESEND_API_KEY, MAIL_FROM, an https APP_URL and a SESSION_SECRET of 32+ characters.
+ *
+ * BYELETTER_MODE picks the mode. "accounts" never falls back to single-user mode: the server
+ * refuses to start (see instrumentation.ts), and this throws rather than answering false.
+ * "single" is single-user mode behind ADMIN_PASSWORD whatever else is set. "auto" (the default)
+ * uses accounts mode when everything it needs is set, and single-user mode otherwise.
  */
 export function accountsEnabled(): boolean {
-  return Boolean(
-    process.env.RESEND_API_KEY?.trim() &&
-      process.env.MAIL_FROM?.trim() &&
-      secureOrigin() &&
-      (process.env.SESSION_SECRET?.length ?? 0) >= 32,
-  );
+  const mode = configuredMode();
+  if (mode === "single") return false;
+  const problems = startupProblems();
+  if (problems.length) throw new Error(`Byeletter is misconfigured: ${problems.join("; ")}`);
+  return mode === "accounts" || accountsMissing().length === 0;
 }
 
 export function cookieSecure(): boolean {

@@ -54,7 +54,9 @@ export default async function PrivacyPage() {
             </li>
           )}
           <li>
-            <strong>Mailboxes:</strong> email address, name, server settings, and the date and result of the last scan.
+            <strong>Mailboxes:</strong> email address, name, server settings, the date and result of the last scan, and
+            where it stopped (folder names and message numbers, or the time of the newest message) so the next scan can read
+            only newer mail.
           </li>
           <li>
             <strong>Credentials:</strong> the mailbox password, or the refresh token from Google or Microsoft. Access tokens are
@@ -67,11 +69,14 @@ export default async function PrivacyPage() {
           <li>
             <strong>Unsubscribe history:</strong> the sender, result and date of each unsubscribe.
           </li>
+          <li>
+            <strong>Kept senders:</strong> the addresses you chose to stay subscribed to.
+          </li>
         </ul>
         <p>
           {accounts
-            ? "Mailboxes, credentials, newsletters and history are encrypted with AES-256-GCM using your own key. The operator can see how many mailboxes an account has and roughly how much data, but not what is in it."
-            : "Mailboxes, credentials, newsletters and history are encrypted with AES-256-GCM using a key derived from the server's secret."}
+            ? "Mailboxes, credentials, newsletters, history and kept senders are encrypted with AES-256-GCM using your own key. The operator can see how many mailboxes an account has, roughly how much data, and while a scan is waiting or running, which mailbox it is for, whether it covers the inbox or all folders, and how many messages per folder; not what is in any of it."
+            : "Mailboxes, credentials, newsletters, history and kept senders are encrypted with AES-256-GCM using a key derived from the server's secret."}
         </p>
         <p>
           Wrong passwords and requests for emails are counted in memory to block abuse{accounts && ", using a shortened hash of your email or network address"}. The operator&rsquo;s server or reverse proxy may keep its own logs.
@@ -187,8 +192,8 @@ export default async function PrivacyPage() {
       <Section title="Keeping and deleting data">
         <p>
           Data is kept until you remove it. Removing a mailbox deletes its credentials, newsletters and unsubscribe history
-          from the database; copies may remain in the operator&rsquo;s backups. A new scan replaces that mailbox&rsquo;s
-          newsletter results.
+          from the database; copies may remain in the operator&rsquo;s backups. A full scan replaces that mailbox&rsquo;s
+          newsletter results; a scan of new mail adds to them.
         </p>
         {accounts && (
           <p>

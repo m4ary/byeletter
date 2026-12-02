@@ -7,6 +7,9 @@ services:
     ports:
       - "${PORT:-3000}:3000"
     environment:
+      # "accounts", "single" or "auto" (default). With "accounts" the server refuses to start
+      # if a setting accounts mode needs is missing, instead of falling back to single-user mode.
+      BYELETTER_MODE: ${BYELETTER_MODE:-auto}
       # Password for the app's own login page. In accounts mode it opens /admin instead (12+ characters).
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       # Recommended: 32+ random characters (openssl rand -hex 32). Also encrypts saved

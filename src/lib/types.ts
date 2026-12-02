@@ -53,6 +53,14 @@ export interface Newsletter {
 
 export type ScanScope = "inbox" | "all";
 
+/**
+ * Where a scan stopped, so the next one with the same scope can read only newer mail. Saved
+ * encrypted with the mailbox. `limit` is the depth the saved results were built with.
+ */
+export type ScanCursor =
+  | { kind: "imap"; scope: ScanScope; limit: number; folders: Record<string, { validity: string; next: number }> }
+  | { kind: "graph"; scope: ScanScope; limit: number; since: string; ids: string[] };
+
 export type UnsubscribeOutcome =
   | { status: "done"; method: "one-click" | "mailto" | "manual"; detail: string }
   | { status: "manual"; url: string; detail: string }
@@ -72,24 +80,43 @@ export interface AccountSummary {
   lastScanAt: string | null;
   lastScanScope: ScanScope | null;
   lastScanScanned: number | null;
+  /** Newest messages per folder the last scan was asked for */
+  lastScanLimit: number | null;
+  /** "new" when the last scan only read mail that arrived since the one before */
+  lastScanKind: ScanKind | null;
+  /** Set when the next scan with this scope, at this depth or less, can read only new mail */
+  cursor: { scope: ScanScope; limit: number } | null;
   lastError: string | null;
   newsletterCount: number;
   unsubscribedCount: number;
+  keptCount: number;
 }
+
+export type ScanKind = "full" | "new";
 
 export interface ScanProgress {
   state: "queued" | "scanning" | "done" | "error";
   scope: ScanScope;
+  /** Newest messages per folder */
+  limit: number;
+  /** "new" reads only mail since the last scan; known once the scan starts */
+  kind?: ScanKind;
   folder?: string;
   folderIndex?: number;
   folderCount?: number;
   scanned: number;
+  /** Most messages this scan can read, when known */
+  expected?: number;
+  /** Started again after the server restarted */
+  resumed?: boolean;
   error?: string;
 }
 
 export interface NewsletterRow extends Newsletter {
   accountId: string;
   accountLabel: string;
+  /** The user wants to stay subscribed; hidden from the list to review */
+  kept: boolean;
   unsubscribeState: {
     status: "done" | "manual" | "failed";
     detail: string | null;
@@ -106,6 +133,7 @@ export interface Overview {
     mailboxes: number;
     newsletters: number;
     unsubscribed: number;
+    kept: number;
     emails: number;
   };
 }

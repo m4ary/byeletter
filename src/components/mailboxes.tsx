@@ -5,6 +5,7 @@ import { useState } from "react";
 import { getProvider } from "@/lib/providers";
 import type { AccountSummary, Overview } from "@/lib/types";
 import { OAUTH_NAMES, startOAuth } from "./oauth-sign-in";
+import { runningSettings, scanAllHint, scanHint } from "./scan-hints";
 import ScanControls from "./scan-controls";
 import ScanStatus from "./scan-status";
 import { Alert, card, PageHeader, primaryButton, secondaryButton, timeAgo } from "./ui";
@@ -94,8 +95,10 @@ function MailboxCard({
 
       {account.lastScanAt && (
         <p className="-mt-2 text-xs text-neutral-500">
-          Read {account.lastScanScanned?.toLocaleString() ?? 0} messages from{" "}
-          {account.lastScanScope === "all" ? "all folders" : "the inbox"}.
+          {account.lastScanKind === "new"
+            ? `Read ${(account.lastScanScanned ?? 0).toLocaleString("en-US")} new ${account.lastScanScanned === 1 ? "message" : "messages"} from ${account.lastScanScope === "all" ? "all folders" : "the inbox"} since the scan before.`
+            : `Read ${(account.lastScanScanned ?? 0).toLocaleString("en-US")} messages from ${account.lastScanScope === "all" ? "all folders" : "the inbox"}.`}
+          {account.keptCount > 0 && ` ${account.keptCount} kept.`}
         </p>
       )}
 
@@ -123,6 +126,14 @@ function MailboxCard({
           variant="secondary"
           busy={busy}
           allowAllFolders={account.protocol !== "pop3"}
+          initial={
+            account.lastScanScope && account.lastScanLimit
+              ? { scope: account.lastScanScope, limit: account.lastScanLimit }
+              : undefined
+          }
+          running={progress && { scope: progress.scope, limit: progress.limit }}
+          canFull={account.protocol !== "pop3" && account.cursor !== null}
+          describe={(scope, limit, full) => scanHint(account, scope, limit, full)}
           onScan={onScan}
         />
       </div>
@@ -148,7 +159,10 @@ export default function Mailboxes({ initial }: { initial: Overview }) {
                 variant="secondary"
                 busy={active}
                 allowAllFolders={accounts.some((a) => a.protocol !== "pop3")}
-                onScan={(scope, limit) => scan(undefined, scope, limit)}
+                running={runningSettings(progress)}
+                canFull={accounts.some((a) => a.protocol !== "pop3" && a.cursor !== null)}
+                describe={(scope, limit, full) => scanAllHint(accounts, scope, limit, full)}
+                onScan={(scope, limit, full) => scan(undefined, scope, limit, full)}
               />
             )}
             <Link href="/mailboxes/new" className={primaryButton}>
@@ -176,7 +190,7 @@ export default function Mailboxes({ initial }: { initial: Overview }) {
               account={a}
               busy={isBusy(a.id)}
               progress={progress[a.id]}
-              onScan={(scope, limit) => scan([a.id], scope, limit)}
+              onScan={(scope, limit, full) => scan([a.id], scope, limit, full)}
               onChanged={refresh}
             />
           ))}

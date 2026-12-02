@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { Overview } from "@/lib/types";
 import NewsletterTable from "./newsletter-table";
+import { runningSettings, scanAllHint } from "./scan-hints";
 import ScanControls from "./scan-controls";
 import ScanStatus from "./scan-status";
 import { Alert, card, PageHeader, primaryButton, StatCard, timeAgo } from "./ui";
@@ -45,7 +46,10 @@ export default function Dashboard({ initial }: { initial: Overview }) {
             label={accounts.length > 1 ? "Scan all mailboxes" : "Scan"}
             busy={active}
             allowAllFolders={hasImap}
-            onScan={(scope, limit) => scan(undefined, scope, limit)}
+            running={runningSettings(progress)}
+            canFull={accounts.some((a) => a.protocol !== "pop3" && a.cursor !== null)}
+            describe={(scope, limit, full) => scanAllHint(accounts, scope, limit, full)}
+            onScan={(scope, limit, full) => scan(undefined, scope, limit, full)}
           />
         }
       />
@@ -54,7 +58,11 @@ export default function Dashboard({ initial }: { initial: Overview }) {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Mailboxes" value={stats.mailboxes} />
-        <StatCard label="Newsletters" value={stats.newsletters} hint="Distinct senders" />
+        <StatCard
+          label="Newsletters"
+          value={stats.newsletters}
+          hint={stats.kept ? `Distinct senders · ${stats.kept} kept` : "Distinct senders"}
+        />
         <StatCard label="Newsletter emails" value={stats.emails.toLocaleString()} hint="In scanned messages" />
         <StatCard
           label="Unsubscribed"

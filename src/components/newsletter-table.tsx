@@ -5,10 +5,11 @@ import { useMemo, useState } from "react";
 import type { AccountSummary, NewsletterRow } from "@/lib/types";
 import { card, formatDate, secondaryButton, selectClass } from "./ui";
 
-type StatusFilter = "all" | "subscribed" | "unsubscribed";
+type StatusFilter = "review" | "kept" | "unsubscribed" | "all";
 
 const rowKey = (n: NewsletterRow) => `${n.accountId}:${n.address}`;
 const isDone = (n: NewsletterRow) => n.unsubscribeState?.status === "done";
+const statusOf = (n: NewsletterRow): Exclude<StatusFilter, "all"> => (isDone(n) ? "unsubscribed" : n.kept ? "kept" : "review");
 
 function methodBadges(n: NewsletterRow) {
   const badges: { label: string; className: string }[] = [];
@@ -33,6 +34,15 @@ async function postUnsubscribe(n: NewsletterRow, action: "unsubscribe" | "mark-d
   return res.status;
 }
 
+async function postKeep(n: NewsletterRow, keep: boolean) {
+  const res = await fetch("/api/keep", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ accountId: n.accountId, address: n.address, keep }),
+  });
+  return res.status;
+}
+
 export default function NewsletterTable({
   rows,
   accounts,
@@ -44,7 +54,7 @@ export default function NewsletterTable({
 }) {
   const router = useRouter();
   const [accountFilter, setAccountFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("subscribed");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("review");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [working, setWorking] = useState<Set<string>>(new Set());
@@ -55,7 +65,7 @@ export default function NewsletterTable({
     return rows.filter(
       (n) =>
         (accountFilter === "all" || n.accountId === accountFilter) &&
-        (statusFilter === "all" || (statusFilter === "unsubscribed") === isDone(n)) &&
+        (statusFilter === "all" || statusOf(n) === statusFilter) &&
         (!q ||
           n.name.toLowerCase().includes(q) ||
           n.address.includes(q) ||
@@ -63,10 +73,11 @@ export default function NewsletterTable({
     );
   }, [rows, accountFilter, statusFilter, query]);
 
-  async function run(n: NewsletterRow, action: "unsubscribe" | "mark-done" | "reset") {
+  async function run(n: NewsletterRow, action: "unsubscribe" | "mark-done" | "reset" | "keep" | "unkeep") {
     const key = rowKey(n);
     setWorking((w) => new Set(w).add(key));
-    if ((await postUnsubscribe(n, action)) === 401) router.replace("/unlock");
+    const status = action === "keep" || action === "unkeep" ? await postKeep(n, action === "keep") : await postUnsubscribe(n, action);
+    if (status === 401) router.replace("/unlock");
     setWorking((w) => {
       const next = new Set(w);
       next.delete(key);
@@ -81,13 +92,13 @@ export default function NewsletterTable({
 
   async function unsubscribeSelected() {
     setBulkRunning(true);
-    for (const n of visible.filter((r) => selected.has(rowKey(r)) && !isDone(r))) await run(n, "unsubscribe");
+    for (const n of visible.filter((r) => selected.has(rowKey(r)) && statusOf(r) === "review")) await run(n, "unsubscribe");
     setSelected(new Set());
     setBulkRunning(false);
     await onChanged();
   }
 
-  const selectable = visible.filter((n) => !isDone(n));
+  const selectable = visible.filter((n) => statusOf(n) === "review");
   const allSelected = selectable.length > 0 && selectable.every((n) => selected.has(rowKey(n)));
   const showMailbox = accounts.length > 1;
 
@@ -115,7 +126,8 @@ export default function NewsletterTable({
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
         >
-          <option value="subscribed">Still subscribed</option>
+          <option value="review">To review</option>
+          <option value="kept">Kept</option>
           <option value="unsubscribed">Unsubscribed</option>
           <option value="all">All</option>
         </select>
@@ -137,7 +149,11 @@ export default function NewsletterTable({
 
       {visible.length === 0 ? (
         <p className="p-10 text-center text-sm text-neutral-500">
-          {rows.length === 0 ? "No newsletters yet. Run a scan to find them." : "Nothing matches these filters."}
+          {rows.length === 0
+            ? "No newsletters yet. Run a scan to find them."
+            : statusFilter === "review" && !query && rows.every((n) => statusOf(n) !== "review")
+              ? "Nothing left to review. Every sender is unsubscribed or kept."
+              : "Nothing matches these filters."}
         </p>
       ) : (
         <>
@@ -156,16 +172,17 @@ export default function NewsletterTable({
             {visible.map((n) => {
               const key = rowKey(n);
               const done = isDone(n);
+              const kept = !done && n.kept;
               const busy = working.has(key) || bulkRunning;
               const state = n.unsubscribeState;
               const extraFolders = n.folders.filter((f) => f !== "INBOX");
               return (
-                <li key={key} className={`flex flex-wrap items-center gap-3 px-4 py-3 ${done ? "opacity-60" : ""}`}>
+                <li key={key} className={`flex flex-wrap items-center gap-3 px-4 py-3 ${done || kept ? "opacity-60" : ""}`}>
                   <input
                     type="checkbox"
                     aria-label={`Select ${n.name}`}
                     checked={selected.has(key)}
-                    disabled={done}
+                    disabled={done || kept}
                     onChange={(e) =>
                       setSelected((s) => {
                         const next = new Set(s);
@@ -232,6 +249,20 @@ export default function NewsletterTable({
                           Undo
                         </button>
                       </>
+                    ) : kept ? (
+                      <>
+                        <span className="text-sm font-medium text-neutral-600 dark:text-neutral-300">Kept</span>
+                        <button
+                          onClick={async () => {
+                            await run(n, "unkeep");
+                            await onChanged();
+                          }}
+                          disabled={busy}
+                          className="-m-2 p-2 text-xs text-neutral-500 hover:underline"
+                        >
+                          Undo
+                        </button>
+                      </>
                     ) : state?.status === "manual" && state.url ? (
                       <>
                         <a
@@ -253,13 +284,31 @@ export default function NewsletterTable({
                         </button>
                       </>
                     ) : (
-                      <button
-                        onClick={() => unsubscribeOne(n)}
-                        disabled={busy}
-                        className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/40"
-                      >
-                        {working.has(key) ? "Working…" : state?.status === "failed" ? "Retry" : "Unsubscribe"}
-                      </button>
+                      <>
+                        <button
+                          onClick={async () => {
+                            await run(n, "keep");
+                            setSelected((s) => {
+                              const next = new Set(s);
+                              next.delete(key);
+                              return next;
+                            });
+                            await onChanged();
+                          }}
+                          disabled={busy}
+                          title="Stay subscribed and hide this sender from the list to review"
+                          className={secondaryButton}
+                        >
+                          Keep
+                        </button>
+                        <button
+                          onClick={() => unsubscribeOne(n)}
+                          disabled={busy}
+                          className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/40"
+                        >
+                          {working.has(key) ? "Working…" : state?.status === "failed" ? "Retry" : "Unsubscribe"}
+                        </button>
+                      </>
                     )}
                   </div>
                 </li>

@@ -15,8 +15,8 @@ import {
   type Vault,
 } from "./crypto";
 import { db, scrub, transaction } from "./db";
-import { forgetProgress } from "./scanner";
-import { accountIds, deleteAllBoxes, rekeyBoxes } from "./store";
+import { forgetUserScans } from "./scanner";
+import { deleteAllBoxes, rekeyBoxes } from "./store";
 
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 256;
@@ -104,10 +104,6 @@ export function userEmail(vault: Vault): string {
   return row ? openBox<string>(vault, "email", vault.uid, row.email_box) : "";
 }
 
-function forgetScans(id: string) {
-  for (const accountId of accountIds(id)) forgetProgress(accountId);
-}
-
 /**
  * Give a user a new data key, password and recovery code. With `from`, everything saved is
  * re-encrypted; without it (password and recovery code both lost) nothing can open the old data, so
@@ -145,7 +141,7 @@ export async function replaceKeys(
     return true;
   });
   if (!done) return null;
-  forgetScans(id);
+  forgetUserScans(id);
   scrub();
   return { vault, version: version + 1, recoveryCode };
 }
@@ -172,7 +168,7 @@ export function recover(id: string, code: string): Vault | null {
 }
 
 export function deleteUser(id: string) {
-  forgetScans(id);
+  forgetUserScans(id);
   transaction(() => {
     deleteAllBoxes(id);
     db().prepare("DELETE FROM users WHERE id = ?").run(id);

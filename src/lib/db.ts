@@ -5,7 +5,8 @@ import { DatabaseSync } from "node:sqlite";
 
 /**
  * Everything about a mailbox is an encrypted box (see crypto.ts). Outside the boxes the database
- * only holds random ids, the kind of each box, and what's needed to sign a user in.
+ * only holds random ids, the kind of each box, what's needed to sign a user in, and which scans
+ * are waiting (scope and depth only).
  */
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -21,7 +22,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE TABLE IF NOT EXISTS boxes (
   user_id TEXT NOT NULL,
-  kind    TEXT NOT NULL,                -- account | newsletters | unsubscribes
+  kind    TEXT NOT NULL,                -- account | newsletters | unsubscribes | kept
   id      TEXT NOT NULL,                -- mailbox id
   box     BLOB NOT NULL,
   PRIMARY KEY (user_id, kind, id)
@@ -32,6 +33,18 @@ CREATE TABLE IF NOT EXISTS daily_counts (
   name  TEXT NOT NULL,
   count INTEGER NOT NULL,
   PRIMARY KEY (day, name)
+);
+
+-- Scans waiting or running, so a restart can start them again. No key is kept here: a scan
+-- restarts the next time its owner opens Byeletter.
+CREATE TABLE IF NOT EXISTS scan_jobs (
+  account_id TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL,
+  job        TEXT NOT NULL,             -- random, so a finished scan only removes its own row
+  all_folders INTEGER NOT NULL,         -- 1 when every folder is scanned
+  depth      INTEGER NOT NULL,
+  full       INTEGER NOT NULL,
+  queued_at  INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS ended_sessions (

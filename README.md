@@ -24,7 +24,10 @@
 
 - **All your mailboxes in one place.** Add as many IMAP or POP3 accounts as you like. Presets cover Gmail, Outlook/Hotmail, Yahoo, iCloud, AOL, Zoho, Yandex, GMX, Mail.com, Fastmail and Proton Mail Bridge, and any other server works with custom settings.
 - **One dashboard.** See totals and a single newsletter list across every mailbox. Filter it by mailbox, status or search text.
-- **Scan everything, or one mailbox deeply.** Scan all mailboxes together or one at a time, the inbox or every folder, reading the newest 100–5,000 messages per folder. Scans run in the background with live progress.
+- **Scan everything, or one mailbox deeply.** Scan all mailboxes together or one at a time, the inbox or every folder, reading the newest 100–5,000 messages per folder. Scans run in the background with live progress, and keep going if you close the browser.
+- **Only new mail on the next scan.** After the first scan, IMAP and Outlook mailboxes read only mail that arrived since, and add it to the results. Tick **Full rescan** to read everything again.
+- **Survives restarts.** Waiting and running scans are remembered. After a restart or update they start again the next time their owner opens Byeletter (the key needed to save the results is never written to disk).
+- **Keep what you want.** Mark senders you want to stay subscribed to, and they move out of the list to review.
 - **Smart detection.** Any message with a `List-Unsubscribe` header counts as a newsletter. Messages are grouped by sender, and a message found in several folders (Gmail labels, for example) is counted once. Only headers are downloaded, so scans are fast.
 - **One-click unsubscribe.** Byeletter tries the most automatic method first:
   1. **One-click** ([RFC 8058](https://www.rfc-editor.org/rfc/rfc8058)): a request to the sender's unsubscribe endpoint.
@@ -73,9 +76,9 @@ Email unsubscribes are sent through your provider's SMTP server. For custom serv
 By default Byeletter is for one person, behind `ADMIN_PASSWORD`. In accounts mode it has a public landing page, and people sign up with their email. Each user only sees their own mailboxes, and their data is encrypted with their own key.
 
 1. Add and verify your domain at [Resend](https://resend.com), and create an API key with sending access.
-2. Set `RESEND_API_KEY`, `MAIL_FROM` (an address on that domain), `APP_URL` and a `SESSION_SECRET` of 32+ characters, and restart.
+2. Set `BYELETTER_MODE=accounts`, `RESEND_API_KEY`, `MAIL_FROM` (an address on that domain), `APP_URL` and a `SESSION_SECRET` of 32+ characters, and restart.
 
-All four are needed; without them Byeletter stays in single-user mode. `ADMIN_PASSWORD` only opens the admin page in accounts mode, `API_KEY` isn't used, and mailboxes saved in single-user mode don't carry over.
+All four settings are needed. With `BYELETTER_MODE=accounts`, Byeletter refuses to start and logs what's missing if one isn't set, so a typo can't quietly turn a public server into a single-user one. Without `BYELETTER_MODE` (or with `auto`), it switches to accounts mode only when all four are set, and stays in single-user mode otherwise. `ADMIN_PASSWORD` only opens the admin page in accounts mode, `API_KEY` isn't used, and mailboxes saved in single-user mode don't carry over.
 
 **How the data is protected**
 
@@ -135,6 +138,7 @@ Set these in `.env` (Compose) or as container environment variables.
 
 | Variable | Required | Description |
 | --- | --- | --- |
+| `BYELETTER_MODE` | no | `accounts`, `single` or `auto` (default). `accounts` refuses to start if a setting [accounts mode](#accounts-mode) needs is missing; `single` stays single-user even if they're set; `auto` picks accounts mode only when all are set |
 | `ADMIN_PASSWORD` | single-user mode | Password for the app's login page. If it's not set, nobody can unlock the app |
 | `SESSION_SECRET` | recommended | 32+ random characters (`openssl rand -hex 32`). Encrypts the login cookie **and the saved data**. If unset, a key is derived from `ADMIN_PASSWORD`. Keep it stable: if it changes, saved mailboxes must be added again, and in [accounts mode](#accounts-mode) all data is lost |
 | `COOKIE_SECURE` | no | `true` makes the login cookie HTTPS-only. Compose sets `false` so plain `http://` works on your network; set `true` behind HTTPS |

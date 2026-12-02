@@ -15,8 +15,9 @@ import {
   withDeadline,
 } from "./limits";
 import { scanGraph, verifyGraph } from "./graph";
+import { usableCursor } from "./cursor";
 import { groupNewsletters, parseHeaderBlock, WANTED_HEADERS, type ParsedMessage } from "./newsletters";
-import type { MailAccount, Newsletter, ScanScope } from "./types";
+import type { MailAccount, Newsletter, ScanCursor, ScanKind, ScanScope } from "./types";
 
 const TIMEOUT_MS = 30_000;
 export const MAX_PER_FOLDER = 5000;
@@ -186,56 +187,107 @@ export interface ScanUpdate {
   folderIndex: number;
   folderCount: number;
   scanned: number;
+  /** Most messages the scan can read, when known */
+  expected?: number;
+  /** Set when the scan has to read everything after all */
+  kind?: ScanKind;
 }
 
 export interface AccountScanResult {
   newsletters: Newsletter[];
   scanned: number;
   folders: string[];
+  /** "new": only mail since the last scan was read, and `newsletters` is just what it held */
+  kind: ScanKind;
+  cursor: ScanCursor | null;
+}
+
+export interface ScanOptions {
+  scope: ScanScope;
+  limit: number;
+  /** From the last scan; reads only newer mail when the scope matches and the depth fits */
+  cursor?: ScanCursor | null;
+  onProgress?: (u: ScanUpdate) => void;
+  save?: SaveTokens;
 }
 
 /** Scan the newest `limit` messages of each folder in scope and return senders with List-Unsubscribe. */
-export async function scanAccount(
-  account: MailAccount,
-  opts: { scope: ScanScope; limit: number; onProgress?: (u: ScanUpdate) => void; save?: SaveTokens },
-): Promise<AccountScanResult> {
+export async function scanAccount(account: MailAccount, opts: ScanOptions): Promise<AccountScanResult> {
   const limit = Math.max(1, Math.min(opts.limit, MAX_PER_FOLDER));
   if (account.protocol === "graph") return scanGraph(account, { ...opts, limit });
   return account.protocol === "imap"
-    ? scanImap(account, opts.scope, limit, opts.onProgress, opts.save)
+    ? scanImap(account, { ...opts, limit })
     : scanPop3(account, limit, opts.onProgress);
 }
 
-async function scanImap(
-  account: MailAccount,
-  scope: ScanScope,
-  limit: number,
-  onProgress?: (u: ScanUpdate) => void,
-  save?: SaveTokens,
-): Promise<AccountScanResult> {
+async function scanImap(account: MailAccount, opts: ScanOptions): Promise<AccountScanResult> {
+  const { scope, limit, onProgress } = opts;
+  const saved = usableCursor(opts.cursor, "imap", scope, limit);
   const read = async (client: ImapFlow): Promise<AccountScanResult> => {
+    let from = saved;
     const folders = scope === "all" ? pickFolders(await client.list()).slice(0, MAX_FOLDERS) : ["INBOX"];
     const parsed: ParsedMessage[] = [];
+    const marks: Record<string, { validity: string; next: number }> = {};
     let scanned = 0;
 
+    // Count first, so progress can say how much there is to read.
+    const statuses = new Map<string, { messages: number; next: number; validity: string | null }>();
+    for (const folder of folders.slice(0, MAX_FOLDERS)) {
+      try {
+        const s = await client.status(folder, { messages: true, uidNext: true, uidValidity: true });
+        if (s) {
+          statuses.set(folder, {
+            messages: s.messages ?? 0,
+            next: Number(s.uidNext) || 0,
+            validity: s.uidValidity == null ? null : String(s.uidValidity),
+          });
+        }
+      } catch {
+        // some servers refuse STATUS on a folder; it is still read below
+      }
+    }
+    // A folder whose numbering was reset can't be told apart into old and new mail, and reading it
+    // all again would count its messages twice, so everything is read afresh.
+    if (from && [...statuses].some(([f, s]) => from?.folders[f] && s.validity !== from.folders[f].validity)) from = null;
+    const kind: ScanKind = from ? "new" : "full";
+    let expected = 0;
+    for (const [folder, s] of statuses) {
+      const prev = from?.folders[folder];
+      expected += Math.min(limit, prev && s.next ? Math.max(0, s.next - prev.next) : s.messages);
+    }
+    expected = Math.min(expected, MAX_MESSAGES_PER_SCAN);
+
     for (const [i, folder] of folders.entries()) {
-      const report = () => onProgress?.({ folder, folderIndex: i + 1, folderCount: folders.length, scanned });
+      const report = () => onProgress?.({ folder, folderIndex: i + 1, folderCount: folders.length, scanned, expected, kind });
       report();
+      const left = Math.min(limit, MAX_MESSAGES_PER_SCAN - scanned);
+      if (left <= 0) break;
       let box;
       try {
         box = await client.mailboxOpen(folder, { readOnly: true });
       } catch {
         continue; // folder vanished or isn't selectable; skip it
       }
+      // UIDs only grow within one UIDVALIDITY, so the next scan can start where this one ends.
+      const validity = box.uidValidity == null ? null : String(box.uidValidity);
+      const next = Number(box.uidNext) || 0;
+      if (validity && next) marks[folder] = { validity, next };
       if (box.exists === 0) continue;
 
-      const start = Math.max(1, box.exists - limit + 1);
+      const prev = from?.folders[folder];
+      const carryOn = Boolean(prev && validity === prev.validity && next);
+      if (carryOn && next <= prev!.next) continue; // nothing new since the last scan
+      const oldest = carryOn ? prev!.next : 0;
+      // Few enough new UIDs: ask for exactly those. Otherwise the newest `left`, minus any already read.
+      const byUid = carryOn && next - oldest <= left;
+      const range = byUid ? `${oldest}:*` : `${Math.max(1, box.exists - left + 1)}:*`;
+
       let inFolder = 0;
-      const left = Math.min(limit, MAX_MESSAGES_PER_SCAN - scanned);
-      if (left <= 0) break;
-      for await (const msg of client.fetch(`${start}:*`, { headers: WANTED_HEADERS })) {
+      for await (const msg of client.fetch(range, { uid: true, headers: WANTED_HEADERS }, { uid: byUid })) {
         // The server decides what it sends, so stop at what was asked for.
         if (++inFolder > left) throw new Error("The server sent more messages than requested.");
+        // "N:*" also returns the newest message when it is older than N.
+        if (msg.uid && msg.uid < oldest) continue;
         scanned++;
         if (scanned % 50 === 0) report();
         if (!msg.headers) continue;
@@ -244,9 +296,17 @@ async function scanImap(
       }
       report();
     }
-    return { newsletters: groupNewsletters(parsed), scanned, folders };
+    const kept = Object.fromEntries(Object.entries(from?.folders ?? {}).filter(([f]) => folders.includes(f)));
+    const all = { ...kept, ...marks };
+    return {
+      newsletters: groupNewsletters(parsed),
+      scanned,
+      folders,
+      kind,
+      cursor: Object.keys(all).length ? { kind: "imap", scope, limit: from?.limit ?? limit, folders: all } : null,
+    };
   };
-  return withImap(account, SCAN_DEADLINE_MS, read, save);
+  return withImap(account, SCAN_DEADLINE_MS, read, opts.save);
 }
 
 async function scanPop3(
@@ -259,7 +319,8 @@ async function scanPop3(
     const total = Number.parseInt(String(stat).trim().split(/\s+/)[0] ?? "0", 10) || 0;
     const parsed: ParsedMessage[] = [];
     let scanned = 0;
-    const report = () => onProgress?.({ folder: "INBOX", folderIndex: 1, folderCount: 1, scanned });
+    const expected = Math.min(limit, total);
+    const report = () => onProgress?.({ folder: "INBOX", folderIndex: 1, folderCount: 1, scanned, expected });
     // POP3 has a single mailbox numbered 1..N, oldest first; walk backwards from the newest.
     for (let n = total; n >= 1 && scanned < limit; n--) {
       scanned++;
@@ -270,7 +331,8 @@ async function scanPop3(
       if (result) parsed.push(result);
     }
     report();
-    return { newsletters: groupNewsletters(parsed), scanned, folders: ["INBOX"] };
+    // POP3 has no stable way to tell new mail from old, so every scan reads the newest again.
+    return { newsletters: groupNewsletters(parsed), scanned, folders: ["INBOX"], kind: "full", cursor: null };
   });
 }
 

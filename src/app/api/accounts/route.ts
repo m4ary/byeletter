@@ -48,7 +48,7 @@ export async function POST(request: Request) {
   const { id } = created;
   count("mailbox:added:password");
   const scan = body.scan === false ? null : body.scan === "all" ? "all" : "inbox";
-  if (scan) startScans(vault, [id], scan, 500);
+  if (scan) startScans(vault, [id], { scope: scan, limit: 500 });
   const account = listAccounts(vault).find((a) => a.id === id);
   return NextResponse.json({ id, account, scanning: scan ?? false }, { status: 201 });
 }

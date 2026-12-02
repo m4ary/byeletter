@@ -2,8 +2,9 @@ import "server-only";
 import { MAX_FOLDERS, MAX_MESSAGES_PER_SCAN, SCAN_DEADLINE_MS, SEND_DEADLINE_MS, VERIFY_DEADLINE_MS, withDeadline } from "./limits";
 import { groupNewsletters, parseHeaderBlock, WANTED_HEADERS, type ParsedMessage } from "./newsletters";
 import { accessTokenFor, forgetAccessToken, OAuthError, type SaveTokens } from "./oauth";
-import type { MailAccount, ScanScope } from "./types";
-import type { AccountScanResult, ScanUpdate } from "./mail";
+import type { MailAccount, ScanCursor } from "./types";
+import { usableCursor } from "./cursor";
+import type { AccountScanResult, ScanOptions } from "./mail";
 
 /**
  * Outlook through Microsoft Graph instead of IMAP: no IMAP setting to turn on, and an admin who
@@ -110,13 +111,18 @@ export function verifyGraph(account: MailAccount, save?: SaveTokens): Promise<vo
 interface GraphMessage {
   id: string;
   parentFolderId?: string;
+  receivedDateTime?: string;
   internetMessageHeaders?: { name: string; value: string }[];
 }
 
 interface Page<T> {
   value: T[];
   "@odata.nextLink"?: string;
+  "@odata.count"?: number;
 }
+
+/** Messages received at the same second as the newest one, remembered so the next scan skips them. */
+const MAX_BOUNDARY_IDS = 100;
 
 /** The headers Byeletter reads, as the raw header block the IMAP path also parses. */
 function headerBlock(message: GraphMessage): string {
@@ -126,11 +132,12 @@ function headerBlock(message: GraphMessage): string {
   return `${lines.join("\r\n")}\r\n\r\n`;
 }
 
-/** Newest `limit` messages of the inbox, or of all received mail, read through Graph. */
-export function scanGraph(
-  account: MailAccount,
-  opts: { scope: ScanScope; limit: number; onProgress?: (u: ScanUpdate) => void; save?: SaveTokens },
-): Promise<AccountScanResult> {
+/**
+ * Newest `limit` messages of the inbox, or of all received mail, read through Graph. With a cursor
+ * from the last scan, only mail received since then.
+ */
+export function scanGraph(account: MailAccount, opts: ScanOptions): Promise<AccountScanResult> {
+  const from = usableCursor(opts.cursor, "graph", opts.scope, opts.limit);
   const work = withToken(account, opts.save, async (token) => {
     const names = new Map<string, string>();
     const skip = new Set<string>();
@@ -154,19 +161,40 @@ export function scanGraph(
       const inbox = await get<{ id: string; displayName: string }>(token, "/me/mailFolders/inbox?$select=id,displayName");
       names.set(inbox.id, inbox.displayName);
     }
+    const filter = from ? `&$filter=${encodeURIComponent(`receivedDateTime ge ${from.since}`)}` : "";
+
+    // How many there are, for progress. Includes sent mail in "all", so it is an upper bound.
+    let expected = total;
+    try {
+      const counted = await get<Page<unknown>>(token, `${path}?$top=1&$select=id&$count=true${filter}`);
+      if (typeof counted["@odata.count"] === "number") expected = Math.min(total, counted["@odata.count"]);
+    } catch (err) {
+      if (err instanceof Unauthorized) throw err;
+    }
 
     const parsed: ParsedMessage[] = [];
     const seenFolders = new Set<string>();
     let scanned = 0;
+    let since = from?.since ?? "";
+    let atSince = new Set(from?.ids ?? []);
     let next: string | undefined =
-      `${path}?$top=${Math.min(PAGE_SIZE, total)}&$orderby=receivedDateTime desc&$select=id,parentFolderId,internetMessageHeaders`;
-    const report = (folder: string) =>
-      opts.onProgress?.({ folder, folderIndex: 1, folderCount: 1, scanned });
-    report(opts.scope === "all" ? "All mail" : "Inbox");
+      `${path}?$top=${Math.min(PAGE_SIZE, total)}&$orderby=receivedDateTime desc&$select=id,parentFolderId,internetMessageHeaders,receivedDateTime${filter}`;
+    const report = () =>
+      opts.onProgress?.({ folder: opts.scope === "all" ? "All mail" : "Inbox", folderIndex: 1, folderCount: 1, scanned, expected });
+    report();
     while (next && scanned < total) {
       const page: Page<GraphMessage> = await get<Page<GraphMessage>>(token, next);
       for (const message of page.value) {
         if (scanned >= total) break;
+        const at = message.receivedDateTime ?? "";
+        // Received in the same second as the newest message of the last scan, and read then.
+        if (from && at === from.since && from.ids.includes(message.id)) continue;
+        if (at > since) {
+          since = at;
+          atSince = new Set([message.id]);
+        } else if (at === since && atSince.size < MAX_BOUNDARY_IDS) {
+          atSince.add(message.id);
+        }
         if (message.parentFolderId && skip.has(message.parentFolderId)) continue;
         scanned++;
         const folder = names.get(message.parentFolderId ?? "") ?? "Other";
@@ -174,12 +202,21 @@ export function scanGraph(
         const result = await parseHeaderBlock(headerBlock(message), folder).catch(() => null);
         if (result) parsed.push(result);
       }
-      report(opts.scope === "all" ? "All mail" : "Inbox");
+      report();
       // Only follow Graph's own links, so a changed answer can't send the token elsewhere.
       const link = page["@odata.nextLink"];
       next = link?.startsWith(`${GRAPH}/`) ? link : undefined;
     }
-    return { newsletters: groupNewsletters(parsed), scanned, folders: [...seenFolders] };
+    const cursor: ScanCursor | null = since
+      ? { kind: "graph", scope: opts.scope, limit: from?.limit ?? opts.limit, since, ids: [...atSince] }
+      : null;
+    return {
+      newsletters: groupNewsletters(parsed),
+      scanned,
+      folders: [...seenFolders],
+      kind: from ? ("new" as const) : ("full" as const),
+      cursor,
+    };
   });
   return withDeadline(work, SCAN_DEADLINE_MS);
 }
