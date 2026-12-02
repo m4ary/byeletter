@@ -24,6 +24,8 @@ export type Metric =
   | "unsubscribe:done"
   | "unsubscribe:manual"
   | "unsubscribe:failed"
+  | "unsubscribe:queued"
+  | "unsubscribe:paused"
   | "email:sent"
   | "email:failed"
   | "ai:connected"

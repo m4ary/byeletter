@@ -1,7 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { card, secondaryButton, timeAgo } from "./ui";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import { useI18n } from "@/i18n/client";
+import { card, secondaryButton } from "./ui";
+
+/** Claude's own menu names, kept in English as Claude shows them. */
+const CLAUDE_MENU = ["Settings", "Connectors", "Add custom connector"];
 
 interface Connection {
   id: string;
@@ -13,6 +17,7 @@ interface Connection {
 
 /** Settings: the MCP address for AI apps, and the apps connected so far. */
 export default function ConnectedApps() {
+  const { t, rich, ago } = useI18n();
   const [data, setData] = useState<{ enabled: boolean; url: string | null; connections: Connection[] } | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -28,7 +33,7 @@ export default function ConnectedApps() {
   }, [load]);
 
   async function disconnect(c: Connection) {
-    if (!confirm(`Disconnect ${c.client}? It will no longer be able to use Byeletter.`)) return;
+    if (!confirm(t("settings.ai.confirmDisconnect", { client: c.client }))) return;
     await fetch(`/api/connections/${encodeURIComponent(c.id)}`, { method: "DELETE" });
     await load();
   }
@@ -43,34 +48,43 @@ export default function ConnectedApps() {
   return (
     <section className={`${card} space-y-4 p-6`}>
       <div>
-        <h2 className="font-semibold">AI apps</h2>
-        <p className="mt-1 text-sm text-neutral-500">
-          Let Claude or another AI app with MCP connectors scan your mailboxes, list newsletters and unsubscribe for
-          you. It never sees your mail passwords or the contents of your emails.
-        </p>
+        <h2 className="font-semibold">{t("settings.ai.title")}</h2>
+        <p className="mt-1 text-sm text-neutral-500">{t("settings.ai.text")}</p>
       </div>
       {!data ? (
-        <p className="text-sm text-neutral-500">Loading…</p>
+        <p className="text-sm text-neutral-500">{t("settings.ai.loading")}</p>
       ) : !data.enabled ? (
         <p className="text-sm text-neutral-500">
-          To connect AI apps, the server needs <code>APP_URL</code> set to its https address.
+          {rich("settings.ai.needsUrl", { code: (text) => <code>{text}</code> })}
         </p>
       ) : (
         <>
           <div className="space-y-2">
-            <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">Connector address</p>
+            <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">{t("settings.ai.address")}</p>
             <div className="flex items-stretch gap-2">
-              <code className="min-w-0 flex-1 select-all break-all rounded-md border border-neutral-300 bg-neutral-50 px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-950">
+              <code
+                dir="ltr"
+                className="min-w-0 flex-1 select-all break-all rounded-md border border-neutral-300 bg-neutral-50 px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-950">
                 {data.url}
               </code>
-              <button onClick={copy} className={`${secondaryButton} shrink-0`} aria-label="Copy connector address">
-                {copied ? "Copied" : "Copy"}
+              <button onClick={copy} className={`${secondaryButton} shrink-0`} aria-label={t("settings.ai.copyLabel")}>
+                {copied ? t("settings.ai.copied") : t("settings.ai.copy")}
               </button>
             </div>
             <p className="text-xs text-neutral-500">
-              In Claude, open <strong>Settings → Connectors → Add custom connector</strong>, paste this address, then
-              click <strong>Connect</strong> and allow access here. Other apps that support remote MCP servers work the
-              same way.
+              {rich("settings.ai.howTo", {
+                path: (
+                  <strong>
+                    {CLAUDE_MENU.map((item, i) => (
+                      <Fragment key={item}>
+                        {i > 0 && t("settings.ai.arrow")}
+                        <bdi>{item}</bdi>
+                      </Fragment>
+                    ))}
+                  </strong>
+                ),
+                b: (text) => <strong>{text}</strong>,
+              })}
             </p>
           </div>
           {data.connections.length > 0 && (
@@ -80,12 +94,12 @@ export default function ConnectedApps() {
                   <div className="min-w-0">
                     <p className="truncate font-medium">{c.client}</p>
                     <p className="truncate text-xs text-neutral-500">
-                      {c.redirectHost} · connected {timeAgo(c.createdAt)}
-                      {c.lastUsedAt && ` · last used ${timeAgo(c.lastUsedAt)}`}
+                      <bdi>{c.redirectHost}</bdi> · {t("settings.ai.connected", { when: ago(c.createdAt) })}
+                      {c.lastUsedAt && ` · ${t("settings.ai.lastUsed", { when: ago(c.lastUsedAt) })}`}
                     </p>
                   </div>
                   <button onClick={() => disconnect(c)} className={secondaryButton}>
-                    Disconnect
+                    {t("settings.ai.disconnect")}
                   </button>
                 </li>
               ))}

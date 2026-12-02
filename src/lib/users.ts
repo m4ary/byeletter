@@ -15,6 +15,7 @@ import {
   type Vault,
 } from "./crypto";
 import { db, scrub, transaction } from "./db";
+import { forgetUserOutbox } from "./outbox";
 import { forgetUserScans } from "./scanner";
 import { deleteAllBoxes, dropGrants, rekeyBoxes } from "./store";
 
@@ -142,6 +143,7 @@ export async function replaceKeys(
   });
   if (!done) return null;
   forgetUserScans(id);
+  forgetUserOutbox(id);
   dropGrants(id);
   scrub();
   return { vault, version: version + 1, recoveryCode };
@@ -171,6 +173,7 @@ export function recover(id: string, code: string): Vault | null {
 
 export function deleteUser(id: string) {
   forgetUserScans(id);
+  forgetUserOutbox(id, true);
   dropGrants(id);
   transaction(() => {
     deleteAllBoxes(id);

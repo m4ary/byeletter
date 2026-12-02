@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
+import { useI18n } from "@/i18n/client";
 import { Alert, primaryButton } from "./ui";
 
 const inputClass =
@@ -36,6 +37,7 @@ export function Field({ label, hint, ...props }: { label: string; hint?: string 
 }
 
 export function NewPassword({ name, label }: { name: string; label: string }) {
+  const { t } = useI18n();
   return (
     <Field
       label={label}
@@ -45,7 +47,7 @@ export function NewPassword({ name, label }: { name: string; label: string }) {
       minLength={12}
       maxLength={256}
       required
-      hint="At least 12 characters. It locks your data, so make it long and unique."
+      hint={t("account.form.passwordHint")}
     />
   );
 }
@@ -66,6 +68,7 @@ export function AccountForm({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { t, msg } = useI18n();
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -85,13 +88,13 @@ export function AccountForm({
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       {children}
-      {error && <Alert>{error}</Alert>}
+      {error && <Alert>{msg(error)}</Alert>}
       <button
         type="submit"
         disabled={busy}
         className={`${primaryButton} min-h-12 w-full ${danger ? "!bg-red-600 hover:!bg-red-500" : ""}`}
       >
-        {busy ? (busyLabel ?? "One moment…") : button}
+        {busy ? (busyLabel ?? t("account.form.oneMoment")) : button}
       </button>
     </form>
   );
@@ -101,13 +104,15 @@ export function AccountForm({
 export function RecoveryCode({ code, onDone }: { code: string; onDone: () => void }) {
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
+  const { t, rich } = useI18n();
   return (
     <div className="space-y-4">
-      <p className="text-sm">
-        Save this recovery code somewhere safe. It is the <strong>only</strong> way to get your data back if you forget
-        your password. We can&rsquo;t see it, show it again or reset it for you.
-      </p>
-      <p className="break-words rounded-md bg-neutral-100 p-4 text-center font-mono text-lg dark:bg-neutral-800" data-recovery-code>
+      <p className="text-sm">{rich("account.recovery.intro", { b: (text) => <strong>{text}</strong> })}</p>
+      <p
+        dir="ltr"
+        className="break-words rounded-md bg-neutral-100 p-4 text-center font-mono text-lg dark:bg-neutral-800"
+        data-recovery-code
+      >
         {code}
       </p>
       <button
@@ -115,14 +120,14 @@ export function RecoveryCode({ code, onDone }: { code: string; onDone: () => voi
         className="w-full rounded-md border border-neutral-300 px-4 py-2 text-sm dark:border-neutral-700"
         onClick={() => navigator.clipboard.writeText(code).then(() => setCopied(true), () => {})}
       >
-        {copied ? "Copied" : "Copy code"}
+        {copied ? t("account.recovery.copied") : t("account.recovery.copy")}
       </button>
       <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-1" checked={saved} onChange={(e) => setSaved(e.target.checked)} />I have saved
-        my recovery code
+        <input type="checkbox" className="mt-1" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
+        {t("account.recovery.saved")}
       </label>
       <button type="button" disabled={!saved} onClick={onDone} className={`${primaryButton} min-h-12 w-full`}>
-        Continue
+        {t("account.recovery.continue")}
       </button>
     </div>
   );

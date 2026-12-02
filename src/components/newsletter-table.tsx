@@ -2,26 +2,29 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { useI18n } from "@/i18n/client";
+import type { MessageKey } from "@/i18n/translate";
 import { sortNewsletters, type NewsletterSort } from "@/lib/sort";
 import type { AccountSummary, NewsletterRow } from "@/lib/types";
-import { card, formatDate, secondaryButton, selectClass } from "./ui";
+import { card, secondaryButton, selectClass } from "./ui";
 
 type StatusFilter = "review" | "kept" | "unsubscribed" | "all";
 
 const rowKey = (n: NewsletterRow) => `${n.accountId}:${n.address}`;
 const isDone = (n: NewsletterRow) => n.unsubscribeState?.status === "done";
+const isQueued = (n: NewsletterRow) => n.unsubscribeState?.status === "queued";
 const statusOf = (n: NewsletterRow): Exclude<StatusFilter, "all"> => (isDone(n) ? "unsubscribed" : n.kept ? "kept" : "review");
 
 function methodBadges(n: NewsletterRow) {
-  const badges: { label: string; className: string }[] = [];
+  const badges: { label: MessageKey; className: string }[] = [];
   if (n.unsubscribe.oneClick && n.unsubscribe.urls.some((u) => u.startsWith("https://"))) {
-    badges.push({ label: "One-click", className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" });
+    badges.push({ label: "app.table.badges.oneClick", className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" });
   }
   if (n.unsubscribe.mailtos.length) {
-    badges.push({ label: "Email", className: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300" });
+    badges.push({ label: "app.table.badges.email", className: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300" });
   }
   if (n.unsubscribe.urls.length) {
-    badges.push({ label: "Link", className: "bg-neutral-200 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300" });
+    badges.push({ label: "app.table.badges.link", className: "bg-neutral-200 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300" });
   }
   return badges;
 }
@@ -54,6 +57,7 @@ export default function NewsletterTable({
   onChanged: () => Promise<void>;
 }) {
   const router = useRouter();
+  const { t, msg, date, time } = useI18n();
   const [accountFilter, setAccountFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("review");
   const [query, setQuery] = useState("");
@@ -95,13 +99,15 @@ export default function NewsletterTable({
 
   async function unsubscribeSelected() {
     setBulkRunning(true);
-    for (const n of visible.filter((r) => selected.has(rowKey(r)) && statusOf(r) === "review")) await run(n, "unsubscribe");
+    for (const n of visible.filter((r) => selected.has(rowKey(r)) && statusOf(r) === "review" && !isQueued(r))) {
+      await run(n, "unsubscribe");
+    }
     setSelected(new Set());
     setBulkRunning(false);
     await onChanged();
   }
 
-  const selectable = visible.filter((n) => statusOf(n) === "review");
+  const selectable = visible.filter((n) => statusOf(n) === "review" && !isQueued(n));
   const allSelected = selectable.length > 0 && selectable.every((n) => selected.has(rowKey(n)));
   const showMailbox = accounts.length > 1;
 
@@ -110,12 +116,12 @@ export default function NewsletterTable({
       <div className="flex flex-wrap items-center gap-2 border-b border-neutral-200 p-3 dark:border-neutral-800">
         {showMailbox && (
           <select
-            aria-label="Mailbox"
+            aria-label={t("app.table.mailbox")}
             className={`${selectClass} min-w-0 max-w-full`}
             value={accountFilter}
             onChange={(e) => setAccountFilter(e.target.value)}
           >
-            <option value="all">All mailboxes</option>
+            <option value="all">{t("app.table.allMailboxes")}</option>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.label}
@@ -124,23 +130,28 @@ export default function NewsletterTable({
           </select>
         )}
         <select
-          aria-label="Status"
+          aria-label={t("app.table.status")}
           className={selectClass}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
         >
-          <option value="review">To review</option>
-          <option value="kept">Kept</option>
-          <option value="unsubscribed">Unsubscribed</option>
-          <option value="all">All</option>
+          <option value="review">{t("app.table.review")}</option>
+          <option value="kept">{t("app.table.kept")}</option>
+          <option value="unsubscribed">{t("app.table.unsubscribed")}</option>
+          <option value="all">{t("app.table.all")}</option>
         </select>
-        <select aria-label="Sort" className={selectClass} value={sort} onChange={(e) => setSort(e.target.value as NewsletterSort)}>
-          <option value="emails">Most emails</option>
-          <option value="latest">Latest email</option>
+        <select
+          aria-label={t("app.table.sort")}
+          className={selectClass}
+          value={sort}
+          onChange={(e) => setSort(e.target.value as NewsletterSort)}
+        >
+          <option value="emails">{t("app.table.mostEmails")}</option>
+          <option value="latest">{t("app.table.latestEmail")}</option>
         </select>
         <input
           type="search"
-          placeholder="Search sender or subject"
+          placeholder={t("app.table.search")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           className={`${selectClass} min-w-48 flex-1 px-3`}
@@ -150,30 +161,28 @@ export default function NewsletterTable({
           disabled={selected.size === 0 || bulkRunning}
           className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-500 disabled:opacity-40"
         >
-          {bulkRunning ? "Unsubscribing…" : `Unsubscribe selected (${selected.size})`}
+          {bulkRunning ? t("app.table.unsubscribing") : t("app.table.unsubscribeSelected", { count: selected.size })}
         </button>
       </div>
 
       {visible.length === 0 ? (
         <p className="p-10 text-center text-sm text-neutral-500">
           {rows.length === 0
-            ? "No newsletters yet. Run a scan to find them."
+            ? t("app.table.empty")
             : statusFilter === "review" && !query && rows.every((n) => statusOf(n) !== "review")
-              ? "Nothing left to review. Every sender is unsubscribed or kept."
-              : "Nothing matches these filters."}
+              ? t("app.table.allReviewed")
+              : t("app.table.noMatch")}
         </p>
       ) : (
         <>
           <div className="flex items-center gap-3 border-b border-neutral-200 bg-neutral-50 px-4 py-2 text-xs font-medium text-neutral-500 dark:border-neutral-800 dark:bg-neutral-950/40">
             <input
               type="checkbox"
-              aria-label="Select all"
+              aria-label={t("app.table.selectAll")}
               checked={allSelected}
               onChange={(e) => setSelected(e.target.checked ? new Set(selectable.map(rowKey)) : new Set())}
             />
-            <span>
-              {visible.length} {visible.length === 1 ? "sender" : "senders"}
-            </span>
+            <span>{t("app.table.senders", { count: visible.length })}</span>
           </div>
           <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
             {visible.map((n) => {
@@ -187,9 +196,9 @@ export default function NewsletterTable({
                 <li key={key} className={`flex flex-wrap items-center gap-3 px-4 py-3 ${done || kept ? "opacity-60" : ""}`}>
                   <input
                     type="checkbox"
-                    aria-label={`Select ${n.name}`}
+                    aria-label={t("app.table.select", { name: n.name })}
                     checked={selected.has(key)}
-                    disabled={done || kept}
+                    disabled={done || kept || isQueued(n)}
                     onChange={(e) =>
                       setSelected((s) => {
                         const next = new Set(s);
@@ -203,18 +212,23 @@ export default function NewsletterTable({
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="min-w-0 truncate font-medium">{n.name}</span>
                       <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                        {n.count} {n.count === 1 ? "email" : "emails"}
+                        {t("app.table.emails", { count: n.count })}
                       </span>
                       {methodBadges(n).map((b) => (
                         <span key={b.label} className={`rounded-full px-2 py-0.5 text-xs ${b.className}`}>
-                          {b.label}
+                          {t(b.label)}
                         </span>
                       ))}
                     </div>
                     <p className="truncate text-xs text-neutral-500">
-                      {n.address}
-                      {n.latestDate && ` · ${formatDate(n.latestDate)}`}
-                      {n.latestSubject && ` · ${n.latestSubject}`}
+                      <bdi>{n.address}</bdi>
+                      {n.latestDate && ` · ${date(n.latestDate)}`}
+                      {n.latestSubject && (
+                        <>
+                          {" · "}
+                          <bdi>{n.latestSubject}</bdi>
+                        </>
+                      )}
                     </p>
                     <div className="mt-1 flex flex-wrap gap-1.5 text-xs">
                       {showMailbox && (
@@ -233,19 +247,21 @@ export default function NewsletterTable({
                         className={`mt-1 text-xs ${
                           state.status === "done"
                             ? "text-emerald-600 dark:text-emerald-400"
-                            : state.status === "manual"
+                            : state.status === "queued"
+                              ? "text-sky-700 dark:text-sky-300"
+                              : state.status === "manual"
                               ? "text-amber-700 dark:text-amber-300"
                               : "text-red-600 dark:text-red-400"
                         }`}
                       >
-                        {state.detail}
+                        {msg(state.detail)}
                       </p>
                     )}
                   </div>
                   <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
                     {done ? (
                       <>
-                        <span className="text-sm font-medium text-emerald-600 dark:text-emerald-400">Unsubscribed</span>
+                        <span className="text-sm font-medium text-emerald-600 dark:text-emerald-400">{t("app.table.unsubscribed")}</span>
                         <button
                           onClick={async () => {
                             await run(n, "reset");
@@ -253,12 +269,12 @@ export default function NewsletterTable({
                           }}
                           className="-m-2 p-2 text-xs text-neutral-500 hover:underline"
                         >
-                          Undo
+                          {t("app.table.undo")}
                         </button>
                       </>
                     ) : kept ? (
                       <>
-                        <span className="text-sm font-medium text-neutral-600 dark:text-neutral-300">Kept</span>
+                        <span className="text-sm font-medium text-neutral-600 dark:text-neutral-300">{t("app.table.kept")}</span>
                         <button
                           onClick={async () => {
                             await run(n, "unkeep");
@@ -267,7 +283,23 @@ export default function NewsletterTable({
                           disabled={busy}
                           className="-m-2 p-2 text-xs text-neutral-500 hover:underline"
                         >
-                          Undo
+                          {t("app.table.undo")}
+                        </button>
+                      </>
+                    ) : state?.status === "queued" ? (
+                      <>
+                        <span className="text-sm font-medium text-sky-700 dark:text-sky-300">
+                          {state.sendAt ? t("app.table.sendsAt", { time: time(state.sendAt) }) : t("app.table.waitingToSend")}
+                        </span>
+                        <button
+                          onClick={async () => {
+                            await run(n, "reset");
+                            await onChanged();
+                          }}
+                          disabled={busy}
+                          className="-m-2 p-2 text-xs text-neutral-500 hover:underline"
+                        >
+                          {t("app.table.cancel")}
                         </button>
                       </>
                     ) : state?.status === "manual" && state.url ? (
@@ -278,7 +310,7 @@ export default function NewsletterTable({
                           rel="noreferrer noopener"
                           className="rounded-md border border-amber-400 px-3 py-1.5 text-sm text-amber-800 hover:bg-amber-50 dark:text-amber-200 dark:hover:bg-amber-950/40"
                         >
-                          {state.url.startsWith("mailto:") ? "Send email" : "Open link"}
+                          {state.url.startsWith("mailto:") ? t("app.table.sendEmail") : t("app.table.openLink")}
                         </a>
                         <button
                           onClick={async () => {
@@ -287,7 +319,7 @@ export default function NewsletterTable({
                           }}
                           className={secondaryButton}
                         >
-                          Mark done
+                          {t("app.table.markDone")}
                         </button>
                       </>
                     ) : (
@@ -303,17 +335,21 @@ export default function NewsletterTable({
                             await onChanged();
                           }}
                           disabled={busy}
-                          title="Stay subscribed and hide this sender from the list to review"
+                          title={t("app.table.keepTitle")}
                           className={secondaryButton}
                         >
-                          Keep
+                          {t("app.table.keep")}
                         </button>
                         <button
                           onClick={() => unsubscribeOne(n)}
                           disabled={busy}
                           className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/40"
                         >
-                          {working.has(key) ? "Working…" : state?.status === "failed" ? "Retry" : "Unsubscribe"}
+                          {working.has(key)
+                            ? t("app.table.working")
+                            : state?.status === "failed"
+                              ? t("app.table.retry")
+                              : t("app.table.unsubscribe")}
                         </button>
                       </>
                     )}

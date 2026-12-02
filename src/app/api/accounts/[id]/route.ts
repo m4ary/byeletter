@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { count } from "@/lib/metrics";
+import { forgetOutbox } from "@/lib/outbox";
 import { forgetProgress } from "@/lib/scanner";
 import { requireVault } from "@/lib/session";
 import { accountIds, deleteAccount, renameAccount } from "@/lib/store";
@@ -22,6 +23,7 @@ export async function DELETE(_request: NextRequest, ctx: RouteContext<"/api/acco
   // Only the owner of a mailbox may stop its scan.
   if (!accountIds(vault.uid).includes(id)) return NextResponse.json({ ok: true });
   forgetProgress(id);
+  forgetOutbox(id);
   deleteAccount(vault, id);
   count("mailbox:removed");
   return NextResponse.json({ ok: true });

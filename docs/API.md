@@ -105,7 +105,8 @@ Errors look like `{ "error": "message" }`.
 | `POST /api/scan` | `{ "accountIds": ["…"], "scope": "inbox" \| "all", "limit": 500, "full": false }` | Start background scans. Omit `accountIds` to scan every mailbox. `limit` is the newest messages per folder (1–5000). A mailbox scanned before with the same `scope` and at least this `limit` reads only mail that arrived since, and adds it to the saved results; `"full": true` reads the newest messages again and replaces them. POP3 always reads the newest. Returns `202` |
 | `GET /api/scan` | | Live progress of running scans, by mailbox id: `state`, `scope`, `limit`, `kind` (`"new"` or `"full"`), `scanned` and, when known, `expected` |
 | `GET /api/overview` | | Mailboxes, scan progress, every newsletter found and totals |
-| `POST /api/unsubscribe` | `{ "accountId": "…", "address": "news@example.com", "action": "unsubscribe" }` | Unsubscribe from a sender found by a scan. `action` can also be `mark-done` or `reset` |
+| `POST /api/unsubscribe` | `{ "accountId": "…", "address": "news@example.com", "action": "unsubscribe" }` | Unsubscribe from a sender found by a scan. `action` can also be `mark-done` or `reset` (which also cancels a waiting email). An unsubscribe email that can't go out yet comes back as `{ "status": "queued", "sendAt": "…" }` and is sent in the background |
+| `POST /api/outbox` | `{ "accountId": "…", "action": "resume" }` | For a mailbox with unsubscribe emails waiting: `resume` tries the next one within a minute (after the mailbox with its provider), `cancel` drops them all |
 | `GET /api/connections` | | AI apps connected over MCP, and the connector address |
 | `DELETE /api/connections/{id}` | | Disconnect an AI app |
 | `POST /api/keep` | `{ "accountId": "…", "address": "news@example.com", "keep": true }` | Mark a sender as one you want to stay subscribed to (`"keep": false` undoes it). Kept senders show `"kept": true` in the overview |

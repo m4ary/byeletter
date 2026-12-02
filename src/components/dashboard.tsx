@@ -1,28 +1,28 @@
 "use client";
 
 import Link from "next/link";
+import { useI18n } from "@/i18n/client";
 import type { Overview } from "@/lib/types";
 import NewsletterTable from "./newsletter-table";
+import OutboxNotice from "./outbox-notice";
 import { runningSettings, scanAllHint } from "./scan-hints";
 import ScanControls from "./scan-controls";
 import ScanStatus from "./scan-status";
-import { Alert, card, PageHeader, primaryButton, StatCard, timeAgo } from "./ui";
+import { Alert, card, PageHeader, primaryButton, StatCard } from "./ui";
 import { useOverview } from "./use-overview";
 
 export default function Dashboard({ initial }: { initial: Overview }) {
+  const { t, num, ago } = useI18n();
   const { data, refresh, scan, active, error } = useOverview(initial);
   const { accounts, progress, stats } = data;
 
   if (accounts.length === 0) {
     return (
       <div className={`${card} mx-auto mt-10 max-w-lg p-10 text-center`}>
-        <h1 className="text-2xl font-semibold tracking-tight">Welcome to Byeletter</h1>
-        <p className="mt-2 text-sm text-neutral-500">
-          Add your first mailbox to find every newsletter you receive. You can add as many IMAP or POP3 accounts as
-          you like and scan them all at once.
-        </p>
+        <h1 className="text-2xl font-semibold tracking-tight">{t("app.dashboard.welcomeTitle")}</h1>
+        <p className="mt-2 text-sm text-neutral-500">{t("app.dashboard.welcomeBody")}</p>
         <Link href="/mailboxes/new" className={`${primaryButton} mt-6`}>
-          Add a mailbox
+          {t("app.dashboard.addMailbox")}
         </Link>
       </div>
     );
@@ -39,16 +39,16 @@ export default function Dashboard({ initial }: { initial: Overview }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Dashboard"
-        subtitle={`Last scan ${timeAgo(lastScan ?? null)} across ${accounts.length} ${accounts.length === 1 ? "mailbox" : "mailboxes"}`}
+        title={t("app.dashboard.title")}
+        subtitle={t("app.dashboard.subtitle", { ago: ago(lastScan ?? null), count: accounts.length })}
         actions={
           <ScanControls
-            label={accounts.length > 1 ? "Scan all mailboxes" : "Scan"}
+            label={accounts.length > 1 ? t("app.dashboard.scanAll") : t("app.dashboard.scan")}
             busy={active}
             allowAllFolders={hasImap}
             running={runningSettings(progress)}
             canFull={accounts.some((a) => a.protocol !== "pop3" && a.cursor !== null)}
-            describe={(scope, limit, full) => scanAllHint(accounts, scope, limit, full)}
+            describe={(scope, limit, full) => scanAllHint(t, accounts, scope, limit, full)}
             onScan={(scope, limit, full) => scan(undefined, scope, limit, full)}
           />
         }
@@ -57,17 +57,25 @@ export default function Dashboard({ initial }: { initial: Overview }) {
       {error && <Alert>{error}</Alert>}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Mailboxes" value={stats.mailboxes} />
+        <StatCard label={t("app.dashboard.stats.mailboxes")} value={stats.mailboxes} />
         <StatCard
-          label="Newsletters"
+          label={t("app.dashboard.stats.newsletters")}
           value={stats.newsletters}
-          hint={stats.kept ? `Distinct senders · ${stats.kept} kept` : "Distinct senders"}
+          hint={stats.kept ? t("app.dashboard.stats.sendersKept", { kept: stats.kept }) : t("app.dashboard.stats.senders")}
         />
-        <StatCard label="Newsletter emails" value={stats.emails.toLocaleString()} hint="In scanned messages" />
         <StatCard
-          label="Unsubscribed"
+          label={t("app.dashboard.stats.emails")}
+          value={num(stats.emails)}
+          hint={t("app.dashboard.stats.emailsHint")}
+        />
+        <StatCard
+          label={t("app.dashboard.stats.unsubscribed")}
           value={stats.unsubscribed}
-          hint={stats.newsletters ? `${Math.round((stats.unsubscribed / stats.newsletters) * 100)}% of senders` : undefined}
+          hint={
+            stats.newsletters
+              ? t("app.dashboard.stats.share", { percent: Math.round((stats.unsubscribed / stats.newsletters) * 100) })
+              : undefined
+          }
         />
       </div>
 
@@ -81,6 +89,8 @@ export default function Dashboard({ initial }: { initial: Overview }) {
           ))}
         </section>
       )}
+
+      <OutboxNotice accounts={accounts} onChanged={refresh} />
 
       <NewsletterTable rows={data.newsletters} accounts={accounts} onChanged={refresh} />
     </div>

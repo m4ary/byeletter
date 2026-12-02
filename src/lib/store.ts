@@ -4,8 +4,12 @@ import { decryptLegacy, keyCheck, openBox, ownerVault, OWNER, sealBox, type Vaul
 import { db, scrub, transaction } from "./db";
 import { MAX_MAILBOXES, MAX_NEWSLETTERS } from "./limits";
 import { mergeNewsletters } from "./newsletters";
+import { readPace, senders, unpauseSending } from "./pace";
+import { schedule } from "./send-pace";
 import type {
   AccountSummary,
+  FinalOutcome,
+  Outbox,
   MailAccount,
   Newsletter,
   NewsletterRow,
@@ -17,7 +21,11 @@ import type {
 } from "./types";
 
 type Kind = "account" | "newsletters" | "unsubscribes" | "kept" | "grant";
-type UnsubscribeState = NonNullable<NewsletterRow["unsubscribeState"]>;
+type UnsubscribeState = Omit<NonNullable<NewsletterRow["unsubscribeState"]>, "sendAt"> & {
+  /** While queued: when it joined the queue, and how many sends failed for a passing reason */
+  queuedAt?: string;
+  attempts?: number;
+};
 
 interface AccountRecord {
   label: string;
@@ -73,6 +81,40 @@ const unsubscribesOf = (vault: Vault, id: string) =>
   tryReadBox<Record<string, UnsubscribeState>>(vault, "unsubscribes", id) ?? {};
 const keptOf = (vault: Vault, id: string) => new Set(tryReadBox<string[]>(vault, "kept", id) ?? []);
 
+export interface QueuedSender {
+  address: string;
+  queuedAt: string;
+  attempts: number;
+}
+
+/** Unsubscribe emails waiting to go out from a mailbox, first in line first. */
+export function queuedOf(vault: Vault, accountId: string): QueuedSender[] {
+  return Object.entries(unsubscribesOf(vault, accountId))
+    .filter(([, u]) => u.status === "queued")
+    .map(([address, u]) => ({ address, queuedAt: u.queuedAt ?? u.updatedAt, attempts: u.attempts ?? 0 }))
+    .sort((a, b) => a.queuedAt.localeCompare(b.queuedAt) || a.address.localeCompare(b.address));
+}
+
+/** When each waiting email is expected to go out, by address. */
+function sendTimes(vault: Vault, accountId: string, queued = queuedOf(vault, accountId)): Map<string, string> {
+  const now = Date.now();
+  const times = schedule(readPace(accountId, now), now, queued.length);
+  return new Map(queued.map((q, i) => [q.address, new Date(times[i]).toISOString()]));
+}
+
+function outboxOf(vault: Vault, accountId: string): Outbox | null {
+  const queued = queuedOf(vault, accountId);
+  if (queued.length === 0) return null;
+  const pace = readPace(accountId);
+  return {
+    queued: queued.length,
+    nextAt: sendTimes(vault, accountId, queued).get(queued[0].address) ?? null,
+    pausedUntil: pace.pausedUntil ? new Date(pace.pausedUntil).toISOString() : null,
+    pauseReason: pace.reason,
+    sending: senders.has(accountId),
+  };
+}
+
 export function listAccounts(vault: Vault): AccountSummary[] {
   return accountIds(vault.uid)
     .map((id): AccountSummary => {
@@ -96,6 +138,7 @@ export function listAccounts(vault: Vault): AccountSummary[] {
         newsletterCount: newslettersOf(vault, id).length,
         unsubscribedCount: Object.values(unsubscribesOf(vault, id)).filter((u) => u.status === "done").length,
         keptCount: keptOf(vault, id).size,
+        outbox: record ? outboxOf(vault, id) : null,
       };
     })
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -165,6 +208,8 @@ function updateAccount(vault: Vault, id: string, change: Partial<AccountRecord>)
 /** Replace a mailbox's saved sign-in and clear the error that the old one caused. */
 export function updateCredentials(vault: Vault, id: string, credentials: MailAccount) {
   updateAccount(vault, id, { credentials, lastError: null });
+  // Reconnected: unsubscribe emails paused because the sign-in failed may go again.
+  if (readPace(id).reason === "login") unpauseSending(id);
 }
 
 /** Save a refresh token the provider has replaced, unless the mailbox has been reconnected meanwhile. */
@@ -215,13 +260,23 @@ export function listNewsletters(vault: Vault, accounts = listAccounts(vault)): N
     .flatMap((account) => {
       const unsubscribes = unsubscribesOf(vault, account.id);
       const kept = keptOf(vault, account.id);
-      return newslettersOf(vault, account.id).map((n) => ({
-        ...n,
-        accountId: account.id,
-        accountLabel: account.label,
-        kept: kept.has(n.address),
-        unsubscribeState: Object.hasOwn(unsubscribes, n.address) ? unsubscribes[n.address] : null,
-      }));
+      const times = account.outbox ? sendTimes(vault, account.id) : new Map<string, string>();
+      return newslettersOf(vault, account.id).map((n): NewsletterRow => {
+        const u = Object.hasOwn(unsubscribes, n.address) ? unsubscribes[n.address] : null;
+        return {
+          ...n,
+          accountId: account.id,
+          accountLabel: account.label,
+          kept: kept.has(n.address),
+          unsubscribeState: u && {
+            status: u.status,
+            detail: u.detail,
+            url: u.url,
+            updatedAt: u.updatedAt,
+            ...(u.status === "queued" && { sendAt: times.get(n.address) ?? null }),
+          },
+        };
+      });
     })
     .sort((a, b) => b.count - a.count || (b.latestDate ?? "").localeCompare(a.latestDate ?? ""));
 }
@@ -231,17 +286,65 @@ export function getNewsletterMethods(vault: Vault, accountId: string, address: s
 }
 
 export function recordUnsubscribe(vault: Vault, accountId: string, address: string, outcome: UnsubscribeOutcome) {
-  const state: UnsubscribeState = {
-    status: outcome.status,
-    detail: outcome.detail,
-    url: outcome.status === "manual" ? outcome.url : null,
-    updatedAt: new Date().toISOString(),
-  };
+  const now = new Date().toISOString();
   // Read and write without awaiting in between, so parallel unsubscribes don't lose each other's result.
   transaction(() => {
     if (!tryReadBox(vault, "account", accountId)) return;
-    const all = Object.entries(unsubscribesOf(vault, accountId)).filter(([a]) => a !== address);
-    writeBox(vault, "unsubscribes", accountId, Object.fromEntries([...all, [address, state]]));
+    const all = unsubscribesOf(vault, accountId);
+    const before = Object.hasOwn(all, address) ? all[address] : null;
+    const state: UnsubscribeState = {
+      status: outcome.status,
+      detail: outcome.detail,
+      url: outcome.status === "manual" ? outcome.url : null,
+      updatedAt: now,
+      // Queued again (e.g. after a pause): keep its place in line.
+      ...(outcome.status === "queued" && {
+        queuedAt: before?.status === "queued" ? (before.queuedAt ?? before.updatedAt) : now,
+        attempts: before?.status === "queued" ? (before.attempts ?? 0) : 0,
+      }),
+    };
+    const rest = Object.entries(all).filter(([a]) => a !== address);
+    writeBox(vault, "unsubscribes", accountId, Object.fromEntries([...rest, [address, state]]));
+  });
+}
+
+/**
+ * Change a waiting unsubscribe email, unless the user cancelled it meanwhile. With an outcome it
+ * leaves the queue. Returns false when it was no longer waiting.
+ */
+export function updateQueued(
+  vault: Vault,
+  accountId: string,
+  address: string,
+  change: { outcome?: FinalOutcome; detail?: string; attempts?: number },
+): boolean {
+  return transaction(() => {
+    if (!tryReadBox(vault, "account", accountId)) return false;
+    const all = unsubscribesOf(vault, accountId);
+    const current = Object.hasOwn(all, address) ? all[address] : null;
+    if (current?.status !== "queued") return false;
+    const { outcome } = change;
+    const next: UnsubscribeState = outcome
+      ? {
+          status: outcome.status,
+          detail: outcome.detail,
+          url: outcome.status === "manual" ? outcome.url : null,
+          updatedAt: new Date().toISOString(),
+        }
+      : { ...current, detail: change.detail ?? current.detail, attempts: change.attempts ?? current.attempts };
+    const rest = Object.entries(all).filter(([a]) => a !== address);
+    writeBox(vault, "unsubscribes", accountId, Object.fromEntries([...rest, [address, next]]));
+    return true;
+  });
+}
+
+/** Give up every waiting unsubscribe email of a mailbox; those senders go back to review. */
+export function clearQueued(vault: Vault, accountId: string): number {
+  return transaction(() => {
+    const all = Object.entries(unsubscribesOf(vault, accountId));
+    const rest = all.filter(([, u]) => u.status !== "queued");
+    if (rest.length !== all.length) writeBox(vault, "unsubscribes", accountId, Object.fromEntries(rest));
+    return all.length - rest.length;
   });
 }
 

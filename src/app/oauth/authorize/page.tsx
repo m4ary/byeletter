@@ -4,12 +4,17 @@ import { connection } from "next/server";
 import AccountPage from "@/components/account-page";
 import ConnectForm from "@/components/connect-form";
 import { Alert } from "@/components/ui";
+import { getT } from "@/i18n/server";
 import { checkAuthorize, mcpEnabled, redirectWith } from "@/lib/ai-auth";
 import { accountsEnabled } from "@/lib/auth-config";
 import { currentVault } from "@/lib/session";
 import { userEmail } from "@/lib/users";
+import Messages from "@/i18n/messages-provider";
 
-export const metadata: Metadata = { title: "Connect an AI app · Byeletter", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("account.connect.meta"), robots: { index: false } };
+}
 
 /** OAuth authorization endpoint: the user signs in, then allows or denies the AI app. */
 export default async function AuthorizePage({
@@ -23,10 +28,11 @@ export default async function AuthorizePage({
   const params = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
   const checked = await checkAuthorize(params);
   if (!checked.ok && "redirect" in checked) redirect(checked.redirect);
+  const { t, rich, msg } = await getT();
   if (!checked.ok) {
     return (
-      <AccountPage title="Can't connect this app">
-        <Alert>{checked.show}</Alert>
+      <AccountPage title={t("account.connect.cantConnect")}>
+        <Alert>{msg(checked.show)}</Alert>
       </AccountPage>
     );
   }
@@ -43,15 +49,17 @@ export default async function AuthorizePage({
     : request.redirectUri.split(":")[0] + "://";
   return (
     <AccountPage
-      title={`Connect ${client.name} to Byeletter?`}
-      text={accountsEnabled() ? <>Signed in as {userEmail(vault)}</> : undefined}
+      title={t("account.connect.title", { client: client.name })}
+      text={accountsEnabled() ? rich("account.connect.signedInAs", { email: <bdi>{userEmail(vault)}</bdi> }) : undefined}
     >
-      <ConnectForm
-        params={params as Record<string, string>}
-        client={client.name}
-        destination={destination}
-        cancel={redirectWith(request.redirectUri, { error: "access_denied", state: request.state })}
-      />
+      <Messages paths={["account.connect", "account.form"]}>
+        <ConnectForm
+          params={params as Record<string, string>}
+          client={client.name}
+          destination={destination}
+          cancel={redirectWith(request.redirectUri, { error: "access_denied", state: request.state })}
+        />
+      </Messages>
     </AccountPage>
   );
 }

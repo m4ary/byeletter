@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-02
+
+### Added
+- **Arabic.** Every page, account email and message is available in Arabic, laid out right to left with an Arabic typeface. Byeletter follows the browser's language; a switch at the bottom of every page changes it and is remembered in a `byeletter_lang` cookie, and a link can pick a language with `?lang=ar` or `?lang=en`. Numbers and dates follow the language (with Latin digits). The privacy policy and terms in Arabic say the English version prevails. The API and the AI app tools still answer in English.
+- Unsubscribe emails that can't go out yet wait in a queue and are sent in the background. The list shows when each is expected to go out, with **Cancel**; the dashboard and Mailboxes page show what is waiting per mailbox, with **Cancel all**. The AI app tools report them as `queued`, and a new `waiting_emails` tool resumes or cancels them. `POST /api/outbox` does the same over the API.
+- When a mail provider refuses to send (account blocked, sending limit reached, sign-in no longer works), Byeletter pauses that mailbox's emails for a day instead of trying the rest, and says how to unblock it. **Resume** tries again within a minute; reconnecting the mailbox also lifts a sign-in pause. A server that is only busy is tried again after 15 minutes, up to three times.
+- The admin page counts queued unsubscribe emails and mailboxes stopped by their provider.
+
+### Fixed
+- **Unsubscribe emails no longer get your mailbox blocked.** Unsubscribing from many senders at once (for example 80 through an AI app) sent the unsubscribe emails back to back, and Outlook blocked the account from sending. They now go out one at a time: at most one a minute, 20 an hour and 50 a day per mailbox. One-click unsubscribes, which send no email, are not limited. The limits survive restarts.
+
+### Changed
+- To send waiting emails, the server keeps the user's key in memory while the next one is due within the hour. Otherwise, and after a restart, sending goes on when the user next opens Byeletter. The database only stores when emails went out from each mailbox, never to whom.
+
 ## [2.1.1] - 2026-12-02
 
 ### Added

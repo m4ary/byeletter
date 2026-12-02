@@ -1,16 +1,14 @@
 import "server-only";
 import type { Vault } from "./crypto";
-import { Gate } from "./limits";
 import { count } from "./metrics";
+import { emailUnsubscribe, plan as replanOutbox, sending } from "./outbox";
 import { take } from "./rate-limit";
-import { clearUnsubscribe, getAccount, getNewsletterMethods, recordUnsubscribe, saveRefreshToken } from "./store";
+import { clearUnsubscribe, getAccount, getNewsletterMethods, recordUnsubscribe } from "./store";
 import type { UnsubscribeOutcome } from "./types";
-import { unsubscribe } from "./unsubscribe";
+import { canEmail, manualOutcome, offersOneClick, tryOneClick } from "./unsubscribe";
 
-/** Unsubscribing makes the server contact others, so it is limited per user and overall. */
+/** Unsubscribing makes the server contact others, so it is limited per user (emails also per mailbox). */
 const PER_HOUR = 500;
-const g = globalThis as unknown as { byeletterSending?: Gate };
-const sending = (g.byeletterSending ??= new Gate(20, 200));
 
 export type ActionResult =
   | { ok: true; outcome: UnsubscribeOutcome }
@@ -30,11 +28,22 @@ export async function unsubscribeSender(vault: Vault, accountId: string, address
   try {
     const account = getAccount(vault, accountId);
     if (!account) return { ok: false, status: 404, error: "Mailbox not found" };
-    const result = await sending.run(() =>
-      unsubscribe(account, methods, (a, replaces) => saveRefreshToken(vault, accountId, a, replaces)),
-    );
-    if (!result) return { ok: false, status: 503, error: "The server is busy. Try again in a moment." };
-    outcome = result;
+    const errors: string[] = [];
+    // A web request first: it costs the user's mailbox nothing.
+    const web = offersOneClick(methods) ? await sending.run(() => tryOneClick(methods)) : undefined;
+    if (web === null) return { ok: false, status: 503, error: "The server is busy. Try again in a moment." };
+    if (web && "outcome" in web) {
+      outcome = web.outcome;
+    } else {
+      if (web) errors.push(web.error);
+      if (canEmail(account, methods)) {
+        const result = await emailUnsubscribe(vault, accountId, address, account, methods, errors);
+        if (!result) return { ok: false, status: 503, error: "The server is busy. Try again in a moment." };
+        // The outbox saves and counts what it sends or queues.
+        return { ok: true, outcome: result };
+      }
+      outcome = manualOutcome(methods, errors);
+    }
   } catch (err) {
     outcome = { status: "failed", detail: (err as Error).message };
   }
@@ -48,5 +57,7 @@ export function markSender(vault: Vault, accountId: string, address: string, act
   if (!getNewsletterMethods(vault, accountId, address)) return false;
   if (action === "reset") clearUnsubscribe(vault, accountId, address);
   else recordUnsubscribe(vault, accountId, address, { status: "done", method: "manual", detail: "Marked as unsubscribed." });
+  // Either way it no longer waits to be sent.
+  replanOutbox(accountId);
   return true;
 }

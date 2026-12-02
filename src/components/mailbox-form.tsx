@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useI18n } from "@/i18n/client";
+import { en as mailboxMessages } from "@/i18n/messages/mailbox";
 import { OAUTH_NAMES, startOAuth } from "./oauth-sign-in";
 import { secondaryButton } from "./ui";
 import type { Provider } from "@/lib/providers";
@@ -10,6 +12,9 @@ import type { OAuthProvider, PasswordProtocol as Protocol, ServerConfig } from "
 const inputClass =
   "w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-neutral-100";
 const labelClass = "mb-1 block text-xs font-medium text-neutral-600 dark:text-neutral-400";
+
+type NoteId = keyof typeof mailboxMessages.notes;
+const hasNote = (id: string): id is NoteId => id in mailboxMessages.notes;
 
 function ServerFields({
   label,
@@ -22,14 +27,16 @@ function ServerFields({
   onChange: (v: ServerConfig) => void;
   optional?: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <fieldset className="rounded-md border border-neutral-200 p-3 dark:border-neutral-800">
       <legend className="px-1 text-xs font-medium">
-        {label} {optional && <span className="text-neutral-500">(optional)</span>}
+        {label} {optional && <span className="text-neutral-500">{t("mailbox.form.optional")}</span>}
       </legend>
       <div className="grid grid-cols-[1fr_6rem] gap-2">
         <input
           className={inputClass}
+          dir="ltr"
           placeholder="mail.example.com"
           value={value.host}
           onChange={(e) => onChange({ ...value, host: e.target.value })}
@@ -51,7 +58,7 @@ function ServerFields({
           checked={value.secure}
           onChange={(e) => onChange({ ...value, secure: e.target.checked })}
         />
-        Use SSL/TLS (uncheck for STARTTLS or plain)
+        {t("mailbox.form.ssl")}
       </label>
     </fieldset>
   );
@@ -74,6 +81,8 @@ export default function MailboxForm({
   allowInsecure: boolean;
 }) {
   const router = useRouter();
+  const i18n = useI18n();
+  const { t, rich, msg } = i18n;
   const [label, setLabel] = useState("");
   const [email, setEmail] = useState("");
   const [providerId, setProviderId] = useState("gmail");
@@ -137,7 +146,8 @@ export default function MailboxForm({
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Could not add mailbox");
+      // The API answers in English; show it in the reader's language.
+      if (!res.ok) throw new Error(data.error ? msg(data.error) : t("mailbox.form.couldNotAdd"));
       router.push("/mailboxes");
       router.refresh();
     } catch (err) {
@@ -150,7 +160,7 @@ export default function MailboxForm({
     setLoading(true);
     setError(null);
     try {
-      await startOAuth(with_, { label: label || undefined, email: email || undefined });
+      await startOAuth(with_, { label: label || undefined, email: email || undefined }, i18n);
     } catch (err) {
       setError((err as Error).message);
       setLoading(false);
@@ -158,6 +168,7 @@ export default function MailboxForm({
   }
 
   const presetServer = !isCustom ? provider[protocol] : undefined;
+  const note = provider.note && hasNote(provider.id) ? t(`mailbox.notes.${provider.id}`) : provider.note;
 
   return (
     <form
@@ -167,7 +178,7 @@ export default function MailboxForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className={labelClass} htmlFor="email">
-            Email address
+            {t("mailbox.form.email")}
           </label>
           <input
             id="email"
@@ -181,12 +192,12 @@ export default function MailboxForm({
         </div>
         <div>
           <label className={labelClass} htmlFor="label">
-            Name <span className="text-neutral-400">(optional)</span>
+            {t("mailbox.form.name")} <span className="text-neutral-400">{t("mailbox.form.optional")}</span>
           </label>
           <input
             id="label"
             className={inputClass}
-            placeholder="Personal, Work…"
+            placeholder={t("mailbox.form.namePlaceholder")}
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             maxLength={80}
@@ -197,7 +208,7 @@ export default function MailboxForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className={labelClass} htmlFor="provider">
-            Provider
+            {t("mailbox.form.provider")}
           </label>
           <select
             id="provider"
@@ -210,13 +221,13 @@ export default function MailboxForm({
           >
             {providers.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name}
+                {p.id === "custom" ? t("mailbox.form.customProvider") : p.name}
               </option>
             ))}
           </select>
         </div>
         <div>
-          <span className={labelClass}>Protocol</span>
+          <span className={labelClass}>{t("mailbox.form.protocol")}</span>
           <div className="flex overflow-hidden rounded-md border border-neutral-300 dark:border-neutral-700">
             {(["imap", "pop3"] as const).map((p) => (
               <button
@@ -245,18 +256,18 @@ export default function MailboxForm({
             disabled={loading}
             className={`${secondaryButton} w-full py-2 font-medium`}
           >
-            Sign in with {OAUTH_NAMES[signInWith]}
+            {t("mailbox.form.signIn", { provider: OAUTH_NAMES[signInWith] })}
           </button>
-          <p className="text-center text-xs text-neutral-500">Or add it with an app password:</p>
+          <p className="text-center text-xs text-neutral-500">{t("mailbox.form.orAppPassword")}</p>
         </div>
       )}
 
-      {provider.note && (
+      {note && (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-          {provider.note}{" "}
+          {note}{" "}
           {provider.helpUrl && (
             <a className="underline" href={provider.helpUrl} target="_blank" rel="noreferrer">
-              Learn more
+              {t("mailbox.form.learnMore")}
             </a>
           )}
         </p>
@@ -264,20 +275,25 @@ export default function MailboxForm({
 
       {presetServer && (
         <p className="text-xs text-neutral-500">
-          Connecting to <code>{presetServer.host}:{presetServer.port}</code>
-          {presetServer.secure ? " over SSL/TLS" : " with STARTTLS"}
-          {provider.smtp ? `, unsubscribe emails via ${provider.smtp.host}` : ""}.
+          {rich(presetServer.secure ? "mailbox.form.connectingSsl" : "mailbox.form.connectingStarttls", {
+            server: (
+              <code dir="ltr">
+                {presetServer.host}:{presetServer.port}
+              </code>
+            ),
+          })}
+          {provider.smtp && rich("mailbox.form.viaSmtp", { host: <bdi>{provider.smtp.host}</bdi> })}.
         </p>
       )}
 
       {isCustom && (
         <div className="space-y-3">
           <ServerFields
-            label={protocol === "imap" ? "IMAP server" : "POP3 server"}
+            label={protocol === "imap" ? t("mailbox.form.imapServer") : t("mailbox.form.pop3Server")}
             value={incoming}
             onChange={setIncoming}
           />
-          <ServerFields label="SMTP server — for mailto unsubscribes" value={smtp} onChange={setSmtp} optional />
+          <ServerFields label={t("mailbox.form.smtpServer")} value={smtp} onChange={setSmtp} optional />
           {allowInsecure && (
             <label className="flex items-center gap-2 text-xs">
               <input
@@ -285,7 +301,7 @@ export default function MailboxForm({
                 checked={allowSelfSigned}
                 onChange={(e) => setAllowSelfSigned(e.target.checked)}
               />
-              Allow self-signed certificates
+              {t("mailbox.form.selfSigned")}
             </label>
           )}
         </div>
@@ -293,7 +309,7 @@ export default function MailboxForm({
 
       <div>
         <label className={labelClass} htmlFor="username">
-          Username <span className="text-neutral-400">(defaults to your email)</span>
+          {t("mailbox.form.username")} <span className="text-neutral-400">{t("mailbox.form.usernameHint")}</span>
         </label>
         <input
           id="username"
@@ -307,7 +323,7 @@ export default function MailboxForm({
 
       <div>
         <label className={labelClass} htmlFor="password">
-          Password / app password
+          {t("mailbox.form.password")}
         </label>
         <input
           id="password"
@@ -331,7 +347,7 @@ export default function MailboxForm({
         disabled={loading}
         className="w-full rounded-md bg-violet-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-violet-500 disabled:opacity-60"
       >
-        {loading ? "Checking login…" : "Add mailbox"}
+        {loading ? t("mailbox.form.checking") : t("mailbox.form.submit")}
       </button>
     </form>
   );

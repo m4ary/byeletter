@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useI18n } from "@/i18n/client";
 import { Alert, primaryButton, secondaryButton } from "./ui";
 
 /** Consent for an AI app connecting over MCP. */
@@ -15,6 +16,7 @@ export default function ConnectForm({
   destination: string;
   cancel: string;
 }) {
+  const { t, rich, msg } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,7 +30,7 @@ export default function ConnectForm({
         body: JSON.stringify(params),
       });
       const data = (await res.json().catch(() => ({}))) as { redirect?: string; error?: string };
-      if (!res.ok || !data.redirect) throw new Error(data.error ?? "Could not connect. Try again from the app.");
+      if (!res.ok || !data.redirect) throw new Error(data.error ?? t("account.connect.failed"));
       window.location.assign(data.redirect);
     } catch (err) {
       setError((err as Error).message);
@@ -39,28 +41,28 @@ export default function ConnectForm({
   return (
     <div className="space-y-5 text-sm">
       <div>
-        <p className="font-medium">{client} will be able to:</p>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-neutral-600 dark:text-neutral-300">
-          <li>see your mailboxes and the newsletters found in them: senders, number of emails, latest subject and date</li>
-          <li>start scans</li>
-          <li>unsubscribe you from senders, and mark senders kept or unsubscribed</li>
+        <p className="font-medium">{t("account.connect.willBeAble", { client })}</p>
+        <ul className="mt-2 list-disc space-y-1 ps-5 text-neutral-600 dark:text-neutral-300">
+          <li>{t("account.connect.see")}</li>
+          <li>{t("account.connect.scan")}</li>
+          <li>{t("account.connect.unsubscribe")}</li>
         </ul>
-        <p className="mt-3 text-neutral-500">
-          It can&rsquo;t see your mail passwords or the contents of your emails, add or remove mailboxes, or change your
-          account. You can disconnect it any time in Settings.
-        </p>
+        <p className="mt-3 text-neutral-500">{t("account.connect.cannot")}</p>
       </div>
       <p className="rounded-md bg-neutral-100 px-3 py-2 text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-        After you allow it, you go back to <strong className="break-all">{destination}</strong>. Only continue if you
-        started connecting {client} yourself.
+        {rich(
+          "account.connect.after",
+          { destination: <strong className="break-all" dir="ltr">{destination}</strong> },
+          { client },
+        )}
       </p>
-      {error && <Alert>{error}</Alert>}
+      {error && <Alert>{msg(error)}</Alert>}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <a href={cancel} className={`${secondaryButton} justify-center py-2`}>
-          Cancel
+          {t("account.connect.cancel")}
         </a>
         <button onClick={allow} disabled={busy} className={primaryButton}>
-          {busy ? "Connecting…" : "Allow"}
+          {busy ? t("account.connect.busy") : t("account.connect.allow")}
         </button>
       </div>
     </div>

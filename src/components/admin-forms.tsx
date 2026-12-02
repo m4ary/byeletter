@@ -1,22 +1,25 @@
 "use client";
 
+import { useI18n } from "@/i18n/client";
 import { AccountForm, enter, Field, postJson } from "./account-ui";
 
 export function AdminSignIn() {
+  const { t } = useI18n();
   return (
     <AccountForm
-      button="Open admin"
+      button={t("admin.open")}
       action={async (f) => {
         await postJson("/api/admin/signin", { password: f.password });
         enter("/admin");
       }}
     >
-      <Field label="Admin password" name="password" type="password" autoComplete="current-password" required />
+      <Field label={t("admin.password")} name="password" type="password" autoComplete="current-password" required />
     </AccountForm>
   );
 }
 
 export function AdminSignOut() {
+  const { t } = useI18n();
   return (
     <button
       type="button"
@@ -26,7 +29,7 @@ export function AdminSignOut() {
         enter("/admin");
       }}
     >
-      Sign out
+      {t("admin.signOut")}
     </button>
   );
 }

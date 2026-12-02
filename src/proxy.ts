@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { unsealData } from "iron-session";
+import { isLocale, LANG_COOKIE } from "@/i18n/config";
 import {
   accountsEnabled,
   appOrigin,
@@ -27,6 +28,16 @@ async function readSession(request: NextRequest): Promise<SessionData> {
  */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+
+  // A link with ?lang=ar picks the language: remember it and drop it from the address.
+  const lang = request.nextUrl.searchParams.get("lang");
+  if (lang !== null && request.method === "GET" && !pathname.startsWith("/api/")) {
+    const url = request.nextUrl.clone();
+    url.searchParams.delete("lang");
+    const res = NextResponse.redirect(url);
+    if (isLocale(lang)) res.cookies.set(LANG_COOKIE, lang, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
+    return res;
+  }
   const accounts = accountsEnabled();
   const isApi = pathname.startsWith("/api/");
 

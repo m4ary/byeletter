@@ -1,12 +1,17 @@
 import type { Metadata } from "next";
 import { ForgotForm } from "@/components/account-forms";
 import AccountPage from "@/components/account-page";
+import { getT } from "@/i18n/server";
 
-export const metadata: Metadata = { title: "Forgot password · Byeletter" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("account.forgot.meta") };
+}
 
-export default function ForgotPage() {
+export default async function ForgotPage() {
+  const { t } = await getT();
   return (
-    <AccountPage title="Reset your password" text="You need your recovery code to keep your data.">
+    <AccountPage title={t("account.forgot.title")} text={t("account.forgot.text")}>
       <ForgotForm />
     </AccountPage>
   );

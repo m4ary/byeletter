@@ -2,13 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { useI18n } from "@/i18n/client";
 import type { Overview, ScanScope } from "@/lib/types";
 
 const POLL_MS = 1500;
+/** While unsubscribe emails wait; they go out a minute or more apart. */
+const SENDING_POLL_MS = 20_000;
 
-/** Dashboard state from /api/overview; polls while any scan is queued or running. */
+/** Dashboard state from /api/overview; polls while any scan is queued or running, or emails wait. */
 export function useOverview(initial: Overview) {
   const router = useRouter();
+  const { t, msg } = useI18n();
   const [data, setData] = useState(initial);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,11 +31,13 @@ export function useOverview(initial: Overview) {
 
   const active = Object.values(data.progress).some((p) => p.state === "queued" || p.state === "scanning");
 
+  const sending = data.accounts.some((a) => a.outbox);
+
   useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(refresh, POLL_MS);
+    if (!active && !sending) return;
+    const timer = setInterval(refresh, active ? POLL_MS : SENDING_POLL_MS);
     return () => clearInterval(timer);
-  }, [active, refresh]);
+  }, [active, sending, refresh]);
 
   const scan = useCallback(
     async (accountIds: string[] | undefined, scope: ScanScope, limit: number, full = false) => {
@@ -41,10 +47,14 @@ export function useOverview(initial: Overview) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ accountIds, scope, limit, full }),
       });
-      if (!res.ok) setError((await res.json().catch(() => null))?.error ?? "Could not start scan");
+      if (!res.ok) {
+        const serverError: string | undefined = (await res.json().catch(() => null))?.error;
+        // The API answers in English; show it in the reader's language.
+        setError(serverError ? msg(serverError) : t("app.scan.couldNotStart"));
+      }
       await refresh();
     },
-    [refresh],
+    [refresh, t, msg],
   );
 
   return { data, refresh, scan, active, error };

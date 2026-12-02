@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getLocale } from "@/i18n/server";
 import { sendSecurityNotice } from "@/lib/mailer";
 import { count } from "@/lib/metrics";
 import { passwordBucket, refundAttempt, rememberDevice, takeAttempt } from "@/lib/password-limit";
@@ -37,6 +38,7 @@ export const POST = accountRoute(async (body) => {
     erase
       ? "Your password was reset and your saved data was erased."
       : "Your password was reset with your recovery code, which has been replaced.",
+    await getLocale(),
   );
   return NextResponse.json({ recoveryCode: user.recoveryCode });
 });

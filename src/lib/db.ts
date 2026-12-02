@@ -5,8 +5,8 @@ import { DatabaseSync } from "node:sqlite";
 
 /**
  * Everything about a mailbox is an encrypted box (see crypto.ts). Outside the boxes the database
- * only holds random ids, the kind of each box, what's needed to sign a user in, and which scans
- * are waiting (scope and depth only).
+ * only holds random ids, the kind of each box, what's needed to sign a user in, which scans are
+ * waiting (scope and depth only), and when unsubscribe emails went out from each mailbox (times only).
  */
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -54,6 +54,16 @@ CREATE TABLE IF NOT EXISTS ai_grants (
   code     TEXT,                       -- one-time authorization code, until it is exchanged
   refresh  TEXT,                       -- the only refresh token that still works
   expires  INTEGER NOT NULL            -- unix seconds; a connection unused this long ends
+);
+
+-- When unsubscribe emails went out from a mailbox in the last day, so a restart can't lift the
+-- limit, and whether its provider stopped it sending. Times and a reason only; who the emails
+-- went to stays in the user's encrypted boxes.
+CREATE TABLE IF NOT EXISTS send_pace (
+  account_id   TEXT PRIMARY KEY,
+  sends        TEXT NOT NULL,           -- JSON array of unix milliseconds
+  paused_until INTEGER,
+  reason       TEXT                     -- blocked | login | busy
 );
 
 CREATE TABLE IF NOT EXISTS ended_sessions (

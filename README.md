@@ -39,10 +39,11 @@
 - **Smart detection.** Any message with a `List-Unsubscribe` header counts as a newsletter. Messages are grouped by sender, and a message found in several folders (Gmail labels, for example) is counted once. Only headers are downloaded, so scans are fast.
 - **One-click unsubscribe.** Byeletter tries the most automatic method first:
   1. **One-click** ([RFC 8058](https://www.rfc-editor.org/rfc/rfc8058)): a request to the sender's unsubscribe endpoint.
-  2. **Email**: an unsubscribe email sent from your own account.
+  2. **Email**: an unsubscribe email sent from your own account. These go out one at a time (at most one a minute, 20 an hour and 50 a day per mailbox), because mail providers block accounts that suddenly mail dozens of strangers. If your provider stops your mailbox sending anyway, Byeletter pauses it and tells you how to unblock it.
   3. **Manual**: a link to finish on the sender's site, then **Mark done**.
 - **Bulk actions and history.** Select many senders and unsubscribe from them together. Results are saved, so you can come back later or undo.
 - **For you or for many.** Run it for yourself behind one password, or let people [sign up](#accounts-mode), each with their own encrypted data.
+- **English and Arabic.** The interface, account emails and messages come in English or Arabic, right to left for Arabic. Byeletter follows the browser's language; the switch at the bottom of every page changes it, and a link can pick one with `?lang=ar`.
 - **Private by design.** Only headers are read, never message bodies or attachments. Everything is stored encrypted (in accounts mode, with each user's own key), and there's no telemetry.
 
 ## Quick start
@@ -152,11 +153,12 @@ Then ask things like "scan my inboxes and show the newsletters that send me the 
 
 | Tool | What it does |
 | --- | --- |
-| `list_mailboxes` | Mailboxes, their last scan and totals |
+| `list_mailboxes` | Mailboxes, their last scan, totals and waiting unsubscribe emails |
 | `scan_mailboxes` | Start scans: inbox or all folders, depth, full rescan |
 | `get_scan_status` | Progress of running scans |
 | `list_newsletters` | Newsletters with number of emails and latest email; filter, search, sort by most emails or latest email, paging |
-| `unsubscribe` | Unsubscribe from up to 50 senders at once |
+| `unsubscribe` | Unsubscribe from up to 50 senders at once. Unsubscribe emails are queued and go out one at a time |
+| `waiting_emails` | Resume a mailbox's waiting unsubscribe emails after unblocking it, or cancel them |
 | `keep_senders` | Mark senders to keep, or undo |
 | `mark_unsubscribed` | Record a sender you finished unsubscribing from by hand, or undo |
 

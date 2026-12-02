@@ -1,4 +1,5 @@
 import "server-only";
+import type { SendProblem } from "./send-pace";
 import { MAX_FOLDERS, MAX_MESSAGES_PER_SCAN, SCAN_DEADLINE_MS, SEND_DEADLINE_MS, VERIFY_DEADLINE_MS, withDeadline } from "./limits";
 import { groupNewsletters, parseHeaderBlock, WANTED_HEADERS, type ParsedMessage } from "./newsletters";
 import { accessTokenFor, forgetAccessToken, OAuthError, type SaveTokens } from "./oauth";
@@ -241,7 +242,23 @@ export function sendGraphMail(
       }),
     });
     if (status === 401) throw new Unauthorized();
-    if (status !== 202) throw describe(status, data);
+    if (status !== 202) throw sendError(status, data);
   });
   return withDeadline(work, SEND_DEADLINE_MS);
+}
+
+/** Why Microsoft didn't send, and whether the mailbox's other waiting emails should wait too. */
+function sendError(status: number, { error }: GraphError): Error {
+  const code = error?.code ?? "";
+  const text = `${code} ${error?.message ?? ""}`;
+  const problem: SendProblem =
+    status === 429 || status >= 500
+      ? "busy"
+      : /submissionblocked|outboundspam|blocked|suspend|quota|limit|spam|abuse/i.test(text)
+        ? "blocked"
+        : status === 403 || /accessdenied|sendasdenied/i.test(code)
+          ? "login"
+          : "sender";
+  const reason = error?.message ? `: ${error.message.slice(0, 200)}` : "";
+  return Object.assign(new Error(`Microsoft didn't send the email (${status}${code ? ` ${code}` : ""}${reason}).`), { problem });
 }

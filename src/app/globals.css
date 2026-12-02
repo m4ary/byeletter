@@ -8,7 +8,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-geist-sans), var(--font-arabic);
   --font-mono: var(--font-geist-mono);
 }
 
@@ -22,7 +22,16 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), var(--font-arabic), Arial, Helvetica, sans-serif;
+}
+
+/* Arabic pages: an Arabic typeface first (it has Latin letters too), and no Latin letter spacing. */
+html:lang(ar) body {
+  font-family: var(--font-arabic), var(--font-geist-sans), Tahoma, Arial, sans-serif;
+}
+
+html:lang(ar) .tracking-tight {
+  letter-spacing: 0;
 }
 
 /* iPhones zoom the page when a field's text is smaller than this. */

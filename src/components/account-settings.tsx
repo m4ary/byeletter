@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { useI18n } from "@/i18n/client";
 import { AccountForm, enter, Field, NewPassword, postAccount, RecoveryCode } from "./account-ui";
 import { card } from "./ui";
 
@@ -16,10 +17,13 @@ function Panel({ title, text, children }: { title: string; text: string; childre
   );
 }
 
-const current = <Field label="Current password" name="password" type="password" autoComplete="current-password" required />;
-
 export default function AccountSettings() {
+  const { t } = useI18n();
   const [code, setCode] = useState<string | null>(null);
+
+  const current = (
+    <Field label={t("settings.account.currentPassword")} name="password" type="password" autoComplete="current-password" required />
+  );
 
   async function replaceKeys(body: object) {
     setCode((await postAccount<{ recoveryCode: string }>("account", body)).recoveryCode);
@@ -28,7 +32,7 @@ export default function AccountSettings() {
 
   if (code) {
     return (
-      <Panel title="Your new recovery code" text="Your data has a new key. All your other sessions are signed out.">
+      <Panel title={t("settings.account.newCode")} text={t("settings.account.newCodeText")}>
         <RecoveryCode code={code} onDone={() => setCode(null)} />
       </Panel>
     );
@@ -36,40 +40,34 @@ export default function AccountSettings() {
 
   return (
     <>
-      <Panel
-        title="Change password"
-        text="Encrypts your data with a new key, gives you a new recovery code, and signs out your other sessions."
-      >
+      <Panel title={t("settings.account.changePassword")} text={t("settings.account.changePasswordText")}>
         <AccountForm
-          button="Change password"
-          busyLabel="Updating your keys…"
+          button={t("settings.account.changePassword")}
+          busyLabel={t("account.form.updatingKeys")}
           action={async (f) => {
-            if (f.newPassword !== f.repeat) throw new Error("The passwords don't match.");
+            if (f.newPassword !== f.repeat) throw new Error(t("account.form.mismatch"));
             await replaceKeys({ action: "password", password: f.password, newPassword: f.newPassword });
           }}
         >
           {current}
-          <NewPassword label="New password" name="newPassword" />
-          <Field label="Repeat password" name="repeat" type="password" autoComplete="new-password" required />
+          <NewPassword label={t("account.form.newPassword")} name="newPassword" />
+          <Field label={t("account.form.repeat")} name="repeat" type="password" autoComplete="new-password" required />
         </AccountForm>
       </Panel>
 
-      <Panel
-        title="Recovery code"
-        text="Get a new code if you lost the old one. Your data gets a new key, and your other sessions are signed out."
-      >
+      <Panel title={t("settings.account.recoveryCode")} text={t("settings.account.recoveryCodeText")}>
         <AccountForm
-          button="Get a new recovery code"
-          busyLabel="Updating your keys…"
+          button={t("settings.account.newRecoveryCode")}
+          busyLabel={t("account.form.updatingKeys")}
           action={(f) => replaceKeys({ action: "recovery", password: f.password })}
         >
           {current}
         </AccountForm>
       </Panel>
 
-      <Panel title="Sign out everywhere" text="Ends every session on every device, including this one.">
+      <Panel title={t("settings.account.signOutEverywhere")} text={t("settings.account.signOutEverywhereText")}>
         <AccountForm
-          button="Sign out everywhere"
+          button={t("settings.account.signOutEverywhere")}
           action={async (f) => {
             await postAccount("account", { action: "sign-out-everywhere", password: f.password });
             enter("/signin");
@@ -79,15 +77,12 @@ export default function AccountSettings() {
         </AccountForm>
       </Panel>
 
-      <Panel
-        title="Delete account"
-        text="Permanently deletes your account, mailboxes, newsletters and history. To revoke access at Google or Microsoft too, remove Byeletter in your account there."
-      >
+      <Panel title={t("settings.account.deleteAccount")} text={t("settings.account.deleteAccountText")}>
         <AccountForm
-          button="Delete my account"
+          button={t("settings.account.deleteButton")}
           danger
           action={async (f) => {
-            if (!confirm("Delete your account and all its data? This can't be undone.")) return;
+            if (!confirm(t("settings.account.confirmDelete"))) return;
             await postAccount("account", { action: "delete", password: f.password });
             enter();
           }}

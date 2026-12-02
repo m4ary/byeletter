@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getLocale } from "@/i18n/server";
 import { mayTry } from "@/lib/client-limit";
 import { normalizeEmail } from "@/lib/crypto";
 import { mayEmail, sendAlreadySignedUp, sendSignUp } from "@/lib/mailer";
@@ -14,8 +15,10 @@ export const POST = accountRoute(async (body) => {
   if (!(await mayTry("mail", 10)) || !mayEmail("sign-up", email)) {
     return errorResponse("Too many emails sent. Try again in an hour.", 429);
   }
-  if (findUser(email)) await sendAlreadySignedUp(email);
-  else await sendSignUp(email, await signUpToken(email));
+  // In the language of the page that asked for it.
+  const locale = await getLocale();
+  if (findUser(email)) await sendAlreadySignedUp(email, locale);
+  else await sendSignUp(email, await signUpToken(email), locale);
   count("sign-up:requested");
   return NextResponse.json({ ok: true });
 });

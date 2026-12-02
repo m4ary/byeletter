@@ -3,26 +3,28 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useI18n } from "@/i18n/client";
 import LockButton from "./lock-button";
-
-const LINKS = [
-  { href: "/", label: "Dashboard" },
-  { href: "/mailboxes", label: "Mailboxes" },
-];
 
 export default function AppNav({ accounts }: { accounts: boolean }) {
   const pathname = usePathname();
+  const { t } = useI18n();
+  const links = [
+    { href: "/", label: t("common.nav.dashboard") },
+    { href: "/mailboxes", label: t("common.nav.mailboxes") },
+    { href: "/settings", label: t("common.nav.settings") },
+  ];
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
   return (
     <header className="sticky top-0 z-10 border-b border-neutral-200 bg-white/80 backdrop-blur dark:border-neutral-800 dark:bg-neutral-950/80">
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-4 sm:gap-6">
-        <Link href="/" aria-label="Byeletter dashboard" className="flex shrink-0 items-center gap-2 font-semibold tracking-tight">
+        <Link href="/" aria-label={t("common.nav.home")} className="flex shrink-0 items-center gap-2 font-semibold tracking-tight">
           <Image src="/logo.svg" alt="" width={28} height={28} />
           <span className="hidden sm:inline">Byeletter</span>
         </Link>
-        <nav className="flex min-w-0 items-center overflow-x-auto text-sm sm:gap-1" aria-label="Main">
-          {[...LINKS, { href: "/settings", label: "Settings" }].map((l) => (
+        <nav className="flex min-w-0 items-center overflow-x-auto text-sm sm:gap-1" aria-label={t("common.nav.main")}>
+          {links.map((l) => (
             <Link
               key={l.href}
               href={l.href}
@@ -36,12 +38,12 @@ export default function AppNav({ accounts }: { accounts: boolean }) {
             </Link>
           ))}
         </nav>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="ms-auto flex shrink-0 items-center gap-2">
           <Link
             href="/mailboxes/new"
             className="hidden rounded-md px-3 py-1.5 text-sm font-medium text-violet-600 hover:bg-violet-50 sm:inline-flex dark:text-violet-400 dark:hover:bg-violet-950/40"
           >
-            + Add mailbox
+            {t("common.nav.addMailbox")}
           </Link>
           <LockButton accounts={accounts} />
         </div>

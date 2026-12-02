@@ -1,4 +1,7 @@
 import type { NextRequest } from "next/server";
+import { dirOf, type Locale } from "@/i18n/config";
+import { translateMessage } from "@/i18n/runtime";
+import { requestLocale } from "@/i18n/server";
 import { accountsEnabled } from "@/lib/auth-config";
 import { ownerVault } from "@/lib/crypto";
 import { takeFlow } from "@/lib/oauth-flow";
@@ -15,12 +18,13 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
  * A page rather than a redirect: a redirect would still count as coming from the provider, so the
  * SameSite=Strict session cookie would be withheld and the user would land on the sign-in page.
  */
-function page(message: string, opts: { status: number; href: string; link: string; go?: boolean }) {
+function page(locale: Locale, message: string, opts: { status: number; href: string; link: string; go?: boolean }) {
+  const tr = (text: string) => escapeHtml(translateMessage(locale, text));
   const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="${locale}" dir="${dirOf(locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Byeletter</title>${opts.go ? `<meta http-equiv="refresh" content="0;url=${opts.href}">` : ""}
 <style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:28rem;margin:20vh auto;padding:0 1rem}</style>
-</head><body><p>${escapeHtml(message)}</p><p><a href="${opts.href}">${opts.link}</a></p></body></html>`;
+</head><body><p>${tr(message)}</p><p><a href="${opts.href}">${tr(opts.link)}</a></p></body></html>`;
   return new Response(html, {
     status: opts.status,
     headers: {
@@ -41,7 +45,8 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/oauth/[p
   const params = request.nextUrl.searchParams;
   const flow = isOAuthProvider(provider) ? await takeFlow(provider, params.get("state")) : null;
   const back = flow?.accountId ? "/mailboxes" : "/mailboxes/new";
-  const fail = (message: string, status = 400) => page(message, { status, href: back, link: "Back to Byeletter" });
+  const locale = requestLocale(request);
+  const fail = (message: string, status = 400) => page(locale, message, { status, href: back, link: "Back to Byeletter" });
 
   if (!flow) return fail("This sign-in has expired or was started in another browser. Start again from Byeletter.");
   const name = oauthName(flow.provider);
@@ -73,7 +78,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/oauth/[p
       count(`mailbox:added:${flow.provider}`);
       startScans(vault, [created.id], { scope: "inbox", limit: 500 });
     }
-    return page(existing ? "Mailbox reconnected." : "Mailbox added.", {
+    return page(locale, existing ? "Mailbox reconnected." : "Mailbox added.", {
       status: 200,
       href: "/mailboxes",
       link: "Continue",

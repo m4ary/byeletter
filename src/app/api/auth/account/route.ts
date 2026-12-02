@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getLocale } from "@/i18n/server";
 import { sendSecurityNotice } from "@/lib/mailer";
 import { count } from "@/lib/metrics";
 import { passwordBucket, refundAttempt, takeAttempt } from "@/lib/password-limit";
@@ -49,6 +50,7 @@ export const POST = accountRoute(async (body) => {
         body.action === "password"
           ? "Your password was changed and your recovery code replaced. All other sessions were signed out."
           : "Your recovery code was replaced. All other sessions were signed out.",
+        await getLocale(),
       );
       return NextResponse.json({ recoveryCode: user.recoveryCode });
     }

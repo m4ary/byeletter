@@ -4,9 +4,10 @@ import { accountsEnabled } from "./auth-config";
 import { SEND_DEADLINE_MS, withDeadline } from "./limits";
 import { sendGraphMail } from "./graph";
 import { dialTarget } from "./net-guard";
-import { accessTokenFor, forgetAccessToken, refusedError, type SaveTokens } from "./oauth";
+import { accessTokenFor, forgetAccessToken, OAuthError, refusedError, type SaveTokens } from "./oauth";
 import { safePost } from "./safe-fetch";
-import type { MailAccount, UnsubscribeMethods, UnsubscribeOutcome } from "./types";
+import { classify, type SendProblem } from "./send-pace";
+import type { FinalOutcome, MailAccount, UnsubscribeMethods, UnsubscribeOutcome } from "./types";
 
 interface MailtoTarget {
   to: string;
@@ -38,15 +39,36 @@ async function oneClick(url: string): Promise<UnsubscribeOutcome> {
   throw new Error(`Sender responded with HTTP ${res.status}`);
 }
 
-async function sendMailto(account: MailAccount, mailto: string, save?: SaveTokens): Promise<UnsubscribeOutcome> {
+/** A failed send, with what it means for the mailbox's other waiting emails. */
+export class SendFailure extends Error {
+  constructor(
+    message: string,
+    readonly problem: SendProblem,
+  ) {
+    super(message);
+  }
+}
+
+function failure(err: unknown): SendFailure {
+  if (err instanceof SendFailure) return err;
+  const message = (err as Error)?.message || String(err);
+  // Sign-in errors that come before anything is sent.
+  if (err instanceof OAuthError && !(err as { problem?: SendProblem }).problem) {
+    return new SendFailure(message, /could not reach/i.test(message) ? "busy" : "login");
+  }
+  const e = err as { response?: string };
+  return new SendFailure(e.response && !message.includes(e.response) ? `${message} (${e.response})` : message, classify(err));
+}
+
+async function sendMailto(account: MailAccount, mailto: string, save?: SaveTokens): Promise<FinalOutcome> {
   const target = parseMailto(mailto);
-  if (!target) throw new Error("Invalid mailto address");
+  if (!target) throw new SendFailure("Invalid mailto address", "sender");
   const message = { to: target.to, subject: target.subject.slice(0, 200), text: target.body.slice(0, 1000) };
   if (account.protocol === "graph") {
     await sendGraphMail(account, message, save);
     return { status: "done", method: "mailto", detail: `Unsubscribe email sent to ${target.to}.` };
   }
-  if (!account.smtp) throw new Error("No SMTP server configured");
+  if (!account.smtp) throw new SendFailure("No SMTP server configured", "login");
 
   const server = await dialTarget(account.smtp, "smtp");
   const access = await accessTokenFor(account, save);
@@ -76,45 +98,31 @@ async function sendMailto(account: MailAccount, mailto: string, save?: SaveToken
     forgetAccessToken(account);
     // A cached token can be revoked before it expires; try once more with a new one.
     if (access.fromCache) return sendMailto(account, mailto, save);
-    throw refusedError(account);
+    throw new SendFailure(refusedError(account).message, "login");
   }
   return { status: "done", method: "mailto", detail: `Unsubscribe email sent to ${target.to}.` };
 }
 
-/**
- * Try the most automatic method first:
- *   1. RFC 8058 one-click POST (https only)
- *   2. mailto: sent through the user's SMTP server
- *   3. fall back to a link the user opens themselves
- */
-export async function unsubscribe(
-  account: MailAccount,
-  methods: UnsubscribeMethods,
-  save?: SaveTokens,
-): Promise<UnsubscribeOutcome> {
-  const errors: string[] = [];
-  const httpsUrl = methods.urls.find((u) => u.toLowerCase().startsWith("https://"));
+const httpsUrlOf = (methods: UnsubscribeMethods) => methods.urls.find((u) => u.toLowerCase().startsWith("https://"));
 
-  if (methods.oneClick && httpsUrl) {
-    try {
-      return await oneClick(httpsUrl);
-    } catch (err) {
-      errors.push(`One-click: ${(err as Error).message}`);
-    }
+export const offersOneClick = (methods: UnsubscribeMethods) => methods.oneClick && Boolean(httpsUrlOf(methods));
+
+/** RFC 8058 one-click POST, for senders that offer it over https. */
+export async function tryOneClick(methods: UnsubscribeMethods): Promise<{ outcome: UnsubscribeOutcome } | { error: string }> {
+  try {
+    return { outcome: await oneClick(httpsUrlOf(methods)!) };
+  } catch (err) {
+    return { error: `One-click: ${(err as Error).message}` };
   }
+}
 
-  if (account.smtp || account.protocol === "graph") {
-    for (const mailto of methods.mailtos) {
-      try {
-        return await sendMailto(account, mailto, save);
-      } catch (err) {
-        errors.push(`Email: ${(err as Error).message}`);
-      }
-    }
-  }
+export function canEmail(account: MailAccount, methods: UnsubscribeMethods): boolean {
+  return methods.mailtos.length > 0 && (Boolean(account.smtp) || account.protocol === "graph");
+}
 
-  // Without SMTP (or if sending failed) a mailto: link still works from the user's own mail app.
-  const manualUrl = httpsUrl ?? methods.urls[0] ?? methods.mailtos[0];
+/** Without a working automatic method, a link the user opens themselves. */
+export function manualOutcome(methods: UnsubscribeMethods, errors: string[]): FinalOutcome {
+  const manualUrl = httpsUrlOf(methods) ?? methods.urls[0] ?? methods.mailtos[0];
   if (manualUrl) {
     const where = manualUrl.startsWith("mailto:") ? "by sending the email" : "on the sender's website";
     return {
@@ -125,6 +133,29 @@ export async function unsubscribe(
         : `Finish unsubscribing ${where}.`,
     };
   }
-
   return { status: "failed", detail: errors.join(" · ") || "No usable unsubscribe method." };
+}
+
+/**
+ * Send the unsubscribe email from the user's own mailbox, trying each address the sender gave.
+ * When the mailbox itself can't send right now (blocked, signed out, server busy) this throws a
+ * SendFailure, so the caller can pause the mailbox and keep the email waiting.
+ */
+export async function sendUnsubscribeEmail(
+  account: MailAccount,
+  methods: UnsubscribeMethods,
+  save?: SaveTokens,
+  earlier: string[] = [],
+): Promise<FinalOutcome> {
+  const errors = [...earlier];
+  for (const mailto of methods.mailtos) {
+    try {
+      return await sendMailto(account, mailto, save);
+    } catch (err) {
+      const f = failure(err);
+      if (f.problem !== "sender") throw f;
+      errors.push(`Email: ${f.message}`);
+    }
+  }
+  return manualOutcome(methods, errors);
 }

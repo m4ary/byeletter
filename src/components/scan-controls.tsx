@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useI18n } from "@/i18n/client";
 import type { ScanScope } from "@/lib/types";
 import { primaryButton, secondaryButton, selectClass } from "./ui";
 
@@ -33,6 +34,7 @@ export default function ScanControls({
   describe?: (scope: ScanScope, limit: number, full: boolean) => string;
   onScan: (scope: ScanScope, limit: number, full: boolean) => void | Promise<void>;
 }) {
+  const { t } = useI18n();
   const [scope, setScope] = useState<ScanScope>(initial?.scope ?? "inbox");
   const [limit, setLimit] = useState(initial?.limit ?? 500);
   const [full, setFull] = useState(false);
@@ -45,19 +47,19 @@ export default function ScanControls({
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
         <select
-          aria-label="Folders to scan"
+          aria-label={t("app.scan.folders")}
           className={selectClass}
           value={shown.scope}
           disabled={busy}
           onChange={(e) => setScope(e.target.value as ScanScope)}
         >
-          <option value="inbox">Inbox</option>
+          <option value="inbox">{t("app.scan.inbox")}</option>
           <option value="all" disabled={!allowAllFolders}>
-            All folders{allowAllFolders ? "" : " (IMAP only)"}
+            {t("app.scan.allFolders") + (allowAllFolders ? "" : t("app.scan.imapOnly"))}
           </option>
         </select>
         <select
-          aria-label="Messages per folder"
+          aria-label={t("app.scan.depth")}
           className={selectClass}
           value={shown.limit}
           disabled={busy}
@@ -65,7 +67,7 @@ export default function ScanControls({
         >
           {depths.map((d) => (
             <option key={d} value={d}>
-              Newest {d.toLocaleString("en-US")}
+              {t("app.scan.newest", { count: d })}
             </option>
           ))}
         </select>
@@ -74,7 +76,7 @@ export default function ScanControls({
           disabled={busy}
           onClick={() => onScan(shown.scope, shown.limit, canFull && full)}
         >
-          {busy ? "Scanning…" : label}
+          {busy ? t("app.scan.scanning") : label}
         </button>
       </div>
       {(hint || (canFull && !busy)) && (
@@ -83,7 +85,7 @@ export default function ScanControls({
           {canFull && !busy && (
             <label className="inline-flex items-center gap-1.5">
               <input type="checkbox" checked={full} onChange={(e) => setFull(e.target.checked)} />
-              Full rescan
+              {t("app.scan.fullRescan")}
             </label>
           )}
         </div>

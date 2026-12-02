@@ -64,7 +64,24 @@ export type ScanCursor =
 export type UnsubscribeOutcome =
   | { status: "done"; method: "one-click" | "mailto" | "manual"; detail: string }
   | { status: "manual"; url: string; detail: string }
-  | { status: "failed"; detail: string };
+  | { status: "failed"; detail: string }
+  /** The unsubscribe email waits its turn; see send-pace.ts */
+  | { status: "queued"; detail: string; sendAt: string | null };
+
+/** How an unsubscribe ended, once it no longer waits. */
+export type FinalOutcome = Exclude<UnsubscribeOutcome, { status: "queued" }>;
+
+/** Unsubscribe emails waiting to go out from one mailbox. */
+export interface Outbox {
+  queued: number;
+  /** When the next one is expected to go out */
+  nextAt: string | null;
+  /** Set while the mail provider has stopped this mailbox sending, or a retry is waiting */
+  pausedUntil: string | null;
+  pauseReason: "blocked" | "login" | "busy" | null;
+  /** False when the server let go of the key; sending goes on when the user opens Byeletter */
+  sending: boolean;
+}
 
 /** Public view of a saved mailbox (no credentials). */
 export interface AccountSummary {
@@ -90,6 +107,8 @@ export interface AccountSummary {
   newsletterCount: number;
   unsubscribedCount: number;
   keptCount: number;
+  /** Null when no unsubscribe email is waiting */
+  outbox: Outbox | null;
 }
 
 export type ScanKind = "full" | "new";
@@ -118,10 +137,12 @@ export interface NewsletterRow extends Newsletter {
   /** The user wants to stay subscribed; hidden from the list to review */
   kept: boolean;
   unsubscribeState: {
-    status: "done" | "manual" | "failed";
+    status: "done" | "manual" | "failed" | "queued";
     detail: string | null;
     url: string | null;
     updatedAt: string;
+    /** While queued: when it is expected to go out (null while sending is paused for long) */
+    sendAt?: string | null;
   } | null;
 }
 
@@ -135,5 +156,7 @@ export interface Overview {
     unsubscribed: number;
     kept: number;
     emails: number;
+    /** Unsubscribe emails waiting to go out */
+    queued: number;
   };
 }
